@@ -249,3 +249,88 @@ main { padding: 14px 16px calc(118px + var(--safe-b)); max-width: 560px; margin:
 .vs-chip { flex-shrink: 0; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 8px; }
 .vs-chip.ok { background: rgba(48,209,88,.15); color: #6ee7a0; border: 1px solid rgba(48,209,88,.35); }
 .vs-chip.ko { background: rgba(255,69,58,.15); color: #ff8a80; border: 1px solid rgba(255,69,58,.35); }
+
+/* ---- Header actions ---- */
+.h-actions { display: flex; gap: 10px; }
+.refresh.bell { margin-top: 18px; }
+.refresh.bell.on { color: #ffd60a; background: rgba(255,214,10,.14); border-color: rgba(255,214,10,.4); }
+
+/* ---- EDT nav ---- */
+.edt-nav { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 22px; margin-bottom: 14px; }
+.edt-arrow { width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(255,255,255,.08); color: var(--text);
+  font-size: 18px; line-height: 1; display: grid; place-items: center; cursor: pointer; }
+.edt-arrow:active { background: rgba(255,255,255,.18); }
+.edt-daylabel { flex: 1; text-align: center; font-size: 15px; font-weight: 700; text-transform: capitalize; }
+.edt-mode { border: 0; border-radius: 16px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 700;
+  background: rgba(10,132,255,.2); color: #64b5ff; border: 1px solid rgba(10,132,255,.35); cursor: pointer; }
+
+/* ---- EDT vue journée ---- */
+.edt-row { display: flex; gap: 10px; margin-bottom: 10px; align-items: stretch; }
+.edt-times { display: flex; flex-direction: column; justify-content: center; width: 44px; flex-shrink: 0;
+  font-size: 12.5px; font-weight: 700; }
+.edt-times .dim { color: var(--text-faint); font-weight: 500; margin-top: 3px; }
+.edt-card { position: relative; flex: 1; border-radius: 18px; padding: 12px 12px 12px 16px; overflow: hidden;
+  display: flex; align-items: center; gap: 10px; }
+.edt-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--bar);
+  box-shadow: 0 0 14px var(--bar); }
+.edt-main { flex: 1; min-width: 0; }
+.edt-subject { font-size: 15.5px; font-weight: 700; }
+.edt-meta { font-size: 12.5px; color: var(--text-dim); margin-top: 3px; }
+.edt-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.edt-dur { font-size: 11px; font-weight: 700; color: var(--text-dim); background: rgba(255,255,255,.1);
+  padding: 3px 8px; border-radius: 10px; white-space: nowrap; }
+.edt-row.canceled .edt-card { opacity: .45; }
+.edt-row.canceled .edt-subject { text-decoration: line-through; }
+.cancel-banner { margin: 2px 0 8px 54px; padding: 8px 14px; border-radius: 14px;
+  background: linear-gradient(120deg, rgba(255,159,10,.22), rgba(255,100,60,.16));
+  border: 1px solid rgba(255,159,10,.4); color: #ffb35c; font-size: 13px; font-weight: 700; }
+
+/* ---- EDT vue semaine ---- */
+.wk-wrap { display: flex; border-radius: 22px; padding: 10px 6px 10px 2px; }
+.wk-ruler { position: relative; width: 44px; flex-shrink: 0; }
+.wk-hour { position: absolute; right: 8px; transform: translateY(-50%); font-size: 10.5px; color: var(--text-faint); font-weight: 600; }
+.wk-cols { display: flex; gap: 8px; overflow-x: auto; flex: 1; scroll-snap-type: x mandatory; }
+.wk-col { min-width: 148px; flex: 1 0 148px; scroll-snap-align: start; }
+.wk-col.today .wk-head b { color: #64b5ff; }
+.wk-head { text-align: center; font-size: 11px; color: var(--text-dim); font-weight: 700; padding: 4px 0 8px; }
+.wk-head b { display: block; font-size: 17px; color: var(--text); }
+.wk-body { position: relative; border-radius: 14px; background: rgba(255,255,255,.03); }
+.wk-block { position: absolute; left: 3px; right: 3px; border-radius: 10px; padding: 5px 7px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--bar) 55%, transparent), color-mix(in srgb, var(--bar) 30%, transparent));
+  border-left: 4px solid var(--bar); overflow: hidden; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22); }
+.wk-block.eval { background: linear-gradient(160deg, rgba(191,90,242,.5), rgba(191,90,242,.28)); border-left-color: #bf5af2; }
+.wk-block.canceled { opacity: .4; filter: grayscale(.6); }
+.wk-subject { font-size: 11.5px; font-weight: 700; line-height: 1.15; }
+.wk-meta { font-size: 10px; color: rgba(255,255,255,.75); margin-top: 2px; }
+.wk-meta.dim { color: rgba(255,255,255,.55); }
+.wk-cancel { font-size: 9px; font-weight: 800; color: #ff8a80; letter-spacing: .05em; margin-top: 2px; }
+
+/* ---- Bottom sheet détail cours ---- */
+.sheet { position: fixed; inset: 0; z-index: 60; }
+.sheet-back { position: absolute; inset: 0; background: rgba(0,0,0,.5); opacity: 0; transition: opacity .3s;
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.sheet-card { position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; margin: 0 auto;
+  border-radius: 28px 28px 0 0; padding: 14px 20px calc(28px + var(--safe-b));
+  transform: translateY(105%); transition: transform .38s var(--spring); }
+.sheet.open .sheet-back { opacity: 1; }
+.sheet.open .sheet-card { transform: none; }
+.sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.3); margin: 0 auto 14px; }
+.sheet-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.sheet-title { font-size: 21px; font-weight: 800; letter-spacing: -.01em; }
+.sheet-rows { display: flex; flex-direction: column; gap: 4px; }
+.sheet-row { display: flex; justify-content: space-between; padding: 9px 2px; font-size: 14.5px;
+  border-bottom: 1px solid rgba(255,255,255,.07); }
+.sheet-row span { color: var(--text-dim); }
+
+/* ---- Indicateur en direct ---- */
+#live-pill { position: fixed; right: 14px; bottom: calc(94px + var(--safe-b)); z-index: 35;
+  display: flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 22px;
+  font-size: 12.5px; max-width: min(70vw, 340px); }
+#live-pill span { color: var(--text-dim); white-space: nowrap; }
+#live-pill b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.lp-dot.live { background: #30d158; box-shadow: 0 0 10px #30d158; animation: lp-pulse 1.6s infinite; }
+.lp-dot.next { background: #0a84ff; box-shadow: 0 0 8px #0a84ff; }
+.lp-dot.later { background: var(--text-faint); }
+@keyframes lp-pulse { 50% { opacity: .35; } }

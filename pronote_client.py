@@ -78,6 +78,85 @@ _backoff_until = 0.0
 last_error = ""
 
 
+def _gh_read_json(path):
+    """Read a JSON file from the private creds repo. Returns (obj, sha)."""
+    if not (GITHUB_TOKEN and CREDS_REPO):
+        return None, None
+    try:
+        r = requests.get(
+            f"https://api.github.com/repos/{CREDS_REPO}/contents/{path}",
+            headers={"Authorization": f"Bearer {GITHUB_TOKEN}",
+                     "Accept": "application/vnd.github+json"}, timeout=15)
+        if r.ok:
+            import base64
+            return json.loads(base64.b64decode(r.json()["content"])), r.json().get("sha")
+    except Exception as e:
+        print("gh read failed:", path, e)
+    return None, None
+
+
+def _gh_write_json(path, obj, sha=None):
+    if not (GITHUB_TOKEN and CREDS_REPO):
+        return
+    try:
+        import base64
+        body = {"message": f"update {path}",
+                "content": base64.b64encode(json.dumps(obj).encode()).decode()}
+        if sha:
+            body["sha"] = sha
+        requests.put(
+            f"https://api.github.com/repos/{CREDS_REPO}/contents/{path}",
+            headers={"Authorization": f"Bearer {GITHUB_TOKEN}",
+                     "Accept": "application/vnd.github+json"}, json=body, timeout=15)
+    except Exception as e:
+        print("gh write failed:", path, e)
+
+
+_vapid = {}
+
+
+def get_vapid():
+    """VAPID keypair, generated once and kept in the private repo (never in the public one)."""
+    if _vapid:
+        return _vapid
+    obj, _ = _gh_read_json("vapid.json")
+    if obj and obj.get("private") and obj.get("public"):
+        _vapid.update(obj)
+        return _vapid
+    from py_vapid import Vapid, b64urlencode
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    v = Vapid()
+    v.generate_keys()
+    _vapid["private"] = v.private_pem().decode()
+    _vapid["public"] = b64urlencode(
+        v.public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)).decode()
+    _gh_write_json("vapid.json", _vapid)
+    return _vapid
+
+
+_subs_file = os.environ.get("SUBS_FILE", "/tmp/push_subs.json")
+
+
+def load_subs():
+    try:
+        with open(_subs_file) as f:
+            return json.load(f)
+    except Exception:
+        pass
+    obj, _ = _gh_read_json("push_subs.json")
+    return obj or []
+
+
+def save_subs(subs):
+    try:
+        with open(_subs_file, "w") as f:
+            json.dump(subs, f)
+    except Exception as e:
+        print("subs save failed:", e)
+    _, sha = _gh_read_json("push_subs.json")
+    _gh_write_json("push_subs.json", subs, sha)
+
+
 def _login():
     """Login and persist the rotated credentials (token chain discipline).
     Backs off after failures so a suspended IP is never hammered."""

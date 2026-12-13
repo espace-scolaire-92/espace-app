@@ -1,5 +1,5 @@
-const CACHE = "espace-v7";
-const ASSETS = ["/static/styles.css?v=7", "/static/app.js?v=7", "/icon.png", "/manifest.webmanifest"];
+const CACHE = "espace-v8";
+const ASSETS = ["/static/styles.css?v=8", "/static/app.js?v=8", "/icon.png", "/manifest.webmanifest"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
@@ -22,4 +22,17 @@ self.addEventListener("fetch", e => {
       return r;
     }))
   );
+});
+
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch {}
+  e.waitUntil(self.registration.showNotification(d.title || "Espace", {
+    body: d.body || "", icon: "/icon.png", badge: "/icon.png"
+  }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs =>
+    cs.length ? cs[0].focus() : clients.openWindow("/")));
 });

@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon.png?v=5">
 <link rel="icon" href="/icon.png?v=5">
-<link rel="stylesheet" href="/static/styles.css?v=7">
+<link rel="stylesheet" href="/static/styles.css?v=8">
 </head>
 <body>
 <div class="aurora"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div></div>
@@ -23,9 +23,14 @@
     <h1 class="largetitle" id="title">Accueil</h1>
     <div class="sync" id="sync" role="status"></div>
   </div>
+  <div class="h-actions">
+  <button class="refresh bell" id="notif-btn" aria-label="Notifications" title="Notifications">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+  </button>
   <button class="refresh" id="refresh" aria-label="Actualiser" title="Actualiser">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg>
   </button>
+  </div>
 </header>
 
 <main>
@@ -39,13 +44,14 @@
 
   <!-- TODAY -->
   <section class="view" id="view-today">
-    <div class="seg glass" id="edt-seg">
-      <button data-d="0" class="on">Aujourd'hui</button>
-      <button data-d="1">Demain</button>
-      <button data-d="2">Semaine</button>
+    <div class="edt-nav glass">
+      <button class="edt-arrow" id="edt-prev" aria-label="Jour précédent">‹</button>
+      <div class="edt-daylabel" id="edt-daylabel"></div>
+      <button class="edt-arrow" id="edt-next" aria-label="Jour suivant">›</button>
+      <button class="edt-mode pressable" id="edt-mode">Semaine</button>
     </div>
-    <div id="lessons-list"></div>
-    <div class="pull-hint">Tire vers le bas pour actualiser</div>
+    <div id="edt-day"></div>
+    <div id="edt-week" hidden></div>
   </section>
 
   <!-- HOMEWORK -->
@@ -74,6 +80,12 @@
     <div class="chat-scroll" id="chat-scroll"></div>
   </section>
 </main>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-back" id="sheet-back"></div>
+  <div class="sheet-card glass" id="sheet-card"></div>
+</div>
+<div id="live-pill" class="glass" hidden></div>
 
 <div class="chatbar" id="chatbar">
   <div class="glass">
@@ -110,6 +122,6 @@
   </button>
 </nav>
 
-<script src="/static/app.js?v=7"></script>
+<script src="/static/app.js?v=8"></script>
 </body>
 </html>

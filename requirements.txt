@@ -2,3 +2,4 @@ fastapi
 uvicorn[standard]
 pronotepy==2.15.7
 requests
+pywebpush

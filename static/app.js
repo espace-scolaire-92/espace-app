@@ -61,6 +61,7 @@ tabs.forEach(t => t.addEventListener("click", () => {
   views[t.dataset.view].classList.add("active");
   $("#title").textContent = t.dataset.view === "today" ? "Emploi du temps" : TITLES[t.dataset.view];
   $("#chatbar").classList.toggle("show", t.dataset.view === "chat");
+  if (edtCache) updateLivePill(edtCache);
   scrollTo({ top: 0, behavior: "smooth" });
 }));
 function initIndicator() { moveIndicator($(".tab.on")); }
@@ -76,61 +77,234 @@ async function api(path, opts) {
   return r.json();
 }
 
-function lessonCard(l) {
+/* ---------- Emploi du temps (v2 façon Papillon) ---------- */
+let edtCache = null;
+function schoolDefaultDate() {
+  const d = new Date();
+  if (d.getDay() === 0) d.setDate(d.getDate() + 1); // dimanche -> lundi
+  return d;
+}
+let edtState = { date: schoolDefaultDate(), mode: "day" };
+
+const hm2min = hm => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
+const mondayOf = d => { const x = new Date(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+const durLabel = l => {
+  const d = hm2min(l.end) - hm2min(l.start);
+  return d >= 60 ? Math.floor(d / 60) + "h" + String(d % 60).padStart(2, "0") : d + " min";
+};
+
+async function edtData(force) {
+  if (!edtCache || force) edtCache = (await api("/api/edt")).lessons;
+  return edtCache;
+}
+
+/* ---- Détail d'un cours (bottom sheet) ---- */
+function openSheet(l) {
   const c = subjColor(l.subject);
-  const el = document.createElement("div");
-  el.className = "card glass pressable row" + (l.canceled ? " canceled" : "");
-  el.innerHTML = `
-    <div class="pill" style="background:linear-gradient(160deg, ${c}e6, ${c}99)">${l.start}<small>${l.end}</small></div>
-    <div class="l-info">
-      <div class="l-subject">${escapeText(l.subject)}</div>
-      <div class="l-meta">${escapeText([l.teacher, l.room].filter(Boolean).join(" · "))}</div>
+  const card = $("#sheet-card");
+  const dayStr = new Date(l.day + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  card.innerHTML = `
+    <div class="sheet-grip"></div>
+    <div class="sheet-head">
+      <div class="pill" style="background:linear-gradient(160deg, ${c}e6, ${c}99)">${l.start}<small>${l.end}</small></div>
+      <div>
+        <div class="sheet-title">${escapeText(l.subject)}</div>
+        <div class="l-meta">${dayStr}</div>
+      </div>
     </div>
-    ${l.canceled ? '<span class="badge-cancel">ANNULÉ</span>' : ""}
-    ${l.is_eval && !l.canceled ? '<span class="badge-eval">ÉVAL</span>' : ""}`;
-  return el;
+    <div class="sheet-rows">
+      <div class="sheet-row"><span>Début</span><b>${l.start}</b></div>
+      <div class="sheet-row"><span>Fin</span><b>${l.end}</b></div>
+      <div class="sheet-row"><span>Durée</span><b>${durLabel(l)}</b></div>
+      ${l.teacher ? `<div class="sheet-row"><span>Enseignant</span><b>${escapeText(l.teacher)}</b></div>` : ""}
+      ${l.room ? `<div class="sheet-row"><span>Salle</span><b>${escapeText(l.room)}</b></div>` : ""}
+      ${l.canceled ? '<div class="sheet-row"><span>Statut</span><b style="color:#ff8a80">Cours annulé</b></div>' : ""}
+      ${l.is_eval && !l.canceled ? '<div class="sheet-row"><span>Type</span><b style="color:#ff9f0a">Évaluation</b></div>' : ""}
+    </div>`;
+  $("#sheet").hidden = false;
+  requestAnimationFrame(() => $("#sheet").classList.add("open"));
 }
+function closeSheet() {
+  $("#sheet").classList.remove("open");
+  setTimeout(() => { $("#sheet").hidden = true; }, 300);
+}
+$("#sheet-back").addEventListener("click", closeSheet);
 
-async function loadEDT(offset) {
-  const box = $("#lessons-list");
-  box.innerHTML = '<div class="empty">Chargement…</div>';
-  if (offset === 2) {
-    const { lessons } = await api("/api/edt");
-    if (!lessons.length) { box.innerHTML = '<div class="empty"><span class="big">🎉</span>Aucun cours trouvé</div>'; return; }
-    box.innerHTML = "";
-    let lastDay = "";
-    const todayIso = new Date().toLocaleDateString("sv");
-    lessons.forEach(l => {
-      if (l.day < todayIso) return;
-      if (l.day !== lastDay) {
-        lastDay = l.day;
-        const h = document.createElement("div");
-        h.className = "hw-date";
-        h.textContent = fmtDay(l.day);
-        box.appendChild(h);
-      }
-      box.appendChild(lessonCard(l));
-    });
-    if (!box.children.length) box.innerHTML = '<div class="empty"><span class="big">🎉</span>Aucun cours à venir</div>';
-    return;
-  }
-  const d = new Date(); d.setDate(d.getDate() + offset);
-  const { lessons } = await api("/api/edt?date=" + d.toLocaleDateString("sv"));
+/* ---- Vue journée ---- */
+function renderDay(lessons) {
+  const box = $("#edt-day");
   box.innerHTML = "";
-  if (!lessons.length) {
-    box.innerHTML = '<div class="empty"><span class="big">🎉</span>Pas de cours ' + (offset ? "demain" : "aujourd'hui") + "</div>";
+  const iso = edtState.date.toLocaleDateString("sv");
+  const list = lessons.filter(l => l.day === iso);
+  if (!list.length) {
+    box.innerHTML = '<div class="empty"><span class="big">🎉</span>Pas de cours ce jour-là</div>';
     return;
   }
-  lessons.forEach(l => box.appendChild(lessonCard(l)));
+  list.forEach(l => {
+    const c = subjColor(l.subject);
+    if (l.canceled) {
+      const ban = document.createElement("div");
+      ban.className = "cancel-banner";
+      ban.textContent = "Cours annulé";
+      box.appendChild(ban);
+    }
+    const row = document.createElement("div");
+    row.className = "edt-row" + (l.canceled ? " canceled" : "");
+    row.innerHTML = `
+      <div class="edt-times"><span>${l.start}</span><span class="dim">${l.end}</span></div>
+      <div class="edt-card glass pressable" style="--bar:${c}">
+        <div class="edt-bar"></div>
+        <div class="edt-main">
+          <div class="edt-subject">${escapeText(l.subject)}</div>
+          <div class="edt-meta">${escapeText([l.room, l.teacher].filter(Boolean).join("  ·  "))}</div>
+        </div>
+        <div class="edt-tags">
+          ${l.is_eval && !l.canceled ? '<span class="badge-eval">ÉVAL</span>' : ""}
+          <span class="edt-dur">${durLabel(l)}</span>
+        </div>
+      </div>`;
+    row.querySelector(".edt-card").addEventListener("click", () => openSheet(l));
+    box.appendChild(row);
+  });
 }
 
-$("#edt-seg").addEventListener("click", e => {
-  const b = e.target.closest("button");
-  if (!b) return;
-  $$("#edt-seg button").forEach(x => x.classList.remove("on"));
-  b.classList.add("on");
-  loadEDT(+b.dataset.d);
-});
+/* ---- Vue semaine ---- */
+const DAY_START = 480, DAY_END = 1110, PPM = 1.12;
+function renderWeek(lessons) {
+  const box = $("#edt-week");
+  box.innerHTML = "";
+  const mon = mondayOf(edtState.date);
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(mon); d.setDate(d.getDate() + i);
+    const iso = d.toLocaleDateString("sv");
+    const ls = lessons.filter(l => l.day === iso);
+    if (ls.length) days.push({ d, iso, ls });
+  }
+  if (!days.length) {
+    box.innerHTML = '<div class="empty"><span class="big">🎉</span>Aucun cours cette semaine</div>';
+    return;
+  }
+  const todayIso = new Date().toLocaleDateString("sv");
+  const wrap = document.createElement("div");
+  wrap.className = "wk-wrap glass";
+  const gridH = (DAY_END - DAY_START) * PPM;
+  let html = `<div class="wk-ruler" style="height:${gridH}px">`;
+  for (let h = 8; h <= 18; h++) html += `<div class="wk-hour" style="top:${(h * 60 - DAY_START) * PPM}px">${String(h).padStart(2, "0")}:00</div>`;
+  html += "</div>";
+  html += '<div class="wk-cols">';
+  days.forEach(({ d, iso, ls }) => {
+    const wd = d.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "").toUpperCase();
+    html += `<div class="wk-col${iso === todayIso ? " today" : ""}">
+      <div class="wk-head">${wd}<b>${d.getDate()}</b></div>
+      <div class="wk-body" style="height:${gridH}px">`;
+    ls.forEach(l => {
+      const top = Math.max(0, (hm2min(l.start) - DAY_START) * PPM);
+      const h = Math.max(20, (hm2min(l.end) - hm2min(l.start)) * PPM);
+      const c = subjColor(l.subject);
+      html += `<div class="wk-block${l.canceled ? " canceled" : ""}${l.is_eval ? " eval" : ""}" data-i="${lessons.indexOf(l)}"
+        style="top:${top}px;height:${h}px;--bar:${c}">
+        <div class="wk-subject">${escapeText(l.subject)}</div>
+        ${h > 34 ? `<div class="wk-meta">${escapeText(l.room || "")}</div>` : ""}
+        ${h > 52 ? `<div class="wk-meta dim">${l.start} – ${l.end}</div>` : ""}
+        ${l.canceled ? '<div class="wk-cancel">ANNULÉ</div>' : ""}
+      </div>`;
+    });
+    html += "</div></div>";
+  });
+  html += "</div>";
+  wrap.innerHTML = html;
+  wrap.querySelectorAll(".wk-block").forEach(b =>
+    b.addEventListener("click", () => openSheet(lessons[+b.dataset.i])));
+  box.appendChild(wrap);
+  const todayCol = wrap.querySelector(".wk-col.today");
+  if (todayCol) todayCol.scrollIntoView({ behavior: "instant", inline: "start", block: "nearest" });
+}
+
+async function loadEDT() {
+  const lessons = await edtData();
+  const isDay = edtState.mode === "day";
+  $("#edt-day").hidden = !isDay;
+  $("#edt-week").hidden = isDay;
+  $("#edt-mode").textContent = isDay ? "Semaine" : "Jour";
+  $("#edt-daylabel").textContent = isDay
+    ? edtState.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })
+    : "Semaine du " + mondayOf(edtState.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+  if (isDay) renderDay(lessons); else renderWeek(lessons);
+  updateLivePill(lessons);
+}
+
+$("#edt-prev").addEventListener("click", () => { edtState.date.setDate(edtState.date.getDate() - 1); loadEDT(); });
+$("#edt-next").addEventListener("click", () => { edtState.date.setDate(edtState.date.getDate() + 1); loadEDT(); });
+$("#edt-mode").addEventListener("click", () => { edtState.mode = edtState.mode === "day" ? "week" : "day"; loadEDT(); });
+
+/* ---- Indicateur en direct ---- */
+function updateLivePill(lessons) {
+  const pill = $("#live-pill");
+  const onChat = document.querySelector(".tab.on")?.dataset.view === "chat";
+  const now = new Date();
+  const todayIso = now.toLocaleDateString("sv");
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const todayLs = (lessons || []).filter(l => l.day === todayIso && !l.canceled);
+  const cur = todayLs.find(l => hm2min(l.start) <= nowMin && nowMin < hm2min(l.end));
+  const nxtToday = todayLs.find(l => hm2min(l.start) > nowMin);
+  const upcoming = (lessons || []).filter(l => !l.canceled &&
+    (l.day > todayIso || (l.day === todayIso && hm2min(l.start) > nowMin)))[0];
+  let html = "";
+  if (cur) {
+    const left = hm2min(cur.end) - nowMin;
+    html = `<span class="lp-dot live"></span><b>${escapeText(cur.subject)}</b><span>· ${left} min restantes</span>`;
+    pill.classList.add("live");
+  } else if (nxtToday) {
+    const left = hm2min(nxtToday.start) - nowMin;
+    html = `<span class="lp-dot next"></span><b>${escapeText(nxtToday.subject)}</b><span>· dans ${left >= 60 ? Math.floor(left/60) + "h" + String(left%60).padStart(2,"0") : left + " min"}</span>`;
+    pill.classList.remove("live");
+  } else if (upcoming) {
+    const lbl = upcoming.day === new Date(Date.now() + 864e5).toLocaleDateString("sv") ? "demain" :
+      new Date(upcoming.day + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short" });
+    html = `<span class="lp-dot later"></span><b>${escapeText(upcoming.subject)}</b><span>· ${lbl} ${upcoming.start}</span>`;
+    pill.classList.remove("live");
+  }
+  if (!html || onChat) { pill.hidden = true; return; }
+  pill.innerHTML = html;
+  pill.hidden = false;
+}
+setInterval(() => { if (edtCache) updateLivePill(edtCache); }, 30000);
+
+/* ---- Notifications push ---- */
+function urlB64ToBytes(str) {
+  const pad = "=".repeat((4 - str.length % 4) % 4);
+  const b = (str + pad).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(b), c => c.charCodeAt(0));
+}
+async function setupPush() {
+  const btn = $("#notif-btn");
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    btn.style.display = "none";
+    return;
+  }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    btn.classList.toggle("on", !!sub);
+  } catch {}
+  btn.addEventListener("click", async () => {
+    try {
+      if (window.matchMedia("(display-mode: browser)").matches &&
+          /iP(hone|ad|od)/.test(navigator.userAgent)) {
+        alert("Sur iPhone, les notifications marchent uniquement si l'app est installée sur l'écran d'accueil (Partager → Sur l'écran d'accueil).");
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") return;
+      const { key } = await api("/api/push/key");
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToBytes(key) });
+      await api("/api/push/subscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON() }) });
+      btn.classList.add("on");
+    } catch (e) { console.log("push setup failed", e); }
+  });
+}
 
 async function loadHW() {
   const box = $("#hw-list");
@@ -423,16 +597,9 @@ async function boot() {
     $("#sync").textContent = "Synchronisé à " + dt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   } catch { $("#sync").textContent = ""; }
   const qp = new URLSearchParams(location.search);
-  let d0 = 0;
-  if (qp.has("d")) d0 = +qp.get("d");
-  else {
-    try {
-      const chk = await api("/api/edt?date=" + new Date().toLocaleDateString("sv"));
-      if (!chk.lessons.length) d0 = 1;
-    } catch {}
-  }
-  $$("#edt-seg button").forEach(x => x.classList.toggle("on", +x.dataset.d === d0));
-  loadEDT(d0);
+  if (qp.get("d") === "1") edtState.date.setDate(edtState.date.getDate() + 1);
+  loadEDT();
+  setupPush();
   loadHW();
   loadInfo();
   loadDisc();
@@ -459,8 +626,8 @@ async function refreshScreen() {
   try {
     const r = await api("/api/refresh", { method: "POST" });
     if (!r.ok) throw new Error("sync unavailable");
-    const d = +($("#edt-seg .on")?.dataset.d || 0);
-    await Promise.all([loadAccueil(), loadEDT(d), loadHW(), loadInfo(), loadDisc(), loadVieSco()]);
+    edtCache = null;
+    await Promise.all([loadAccueil(), loadEDT(), loadHW(), loadInfo(), loadDisc(), loadVieSco()]);
     const dt = new Date(r.fetched_at + "Z");
     $("#sync").textContent = "Dernière synchro : " + dt.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
   } catch { $("#sync").textContent = "Synchro Pronote indisponible pour le moment"; }

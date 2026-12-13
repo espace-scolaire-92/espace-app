@@ -2,6 +2,7 @@ import base64
 import datetime
 import hashlib
 import hmac
+import json
 import os
 import time
 from collections import deque
@@ -231,11 +232,81 @@ async def api_chat(request: Request):
     return {"reply": reply}
 
 
+@app.get("/api/push/key")
+async def api_push_key(request: Request):
+    try:
+        return {"key": pronote_client.get_vapid()["public"]}
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=503)
+
+
+@app.post("/api/push/subscribe")
+async def api_push_subscribe(request: Request):
+    body = await request.json()
+    sub = body.get("subscription")
+    if not isinstance(sub, dict) or "endpoint" not in sub:
+        return JSONResponse({"ok": False}, status_code=400)
+    subs = pronote_client.load_subs()
+    subs = [x for x in subs if x.get("endpoint") != sub["endpoint"]]
+    subs.append(sub)
+    pronote_client.save_subs(subs)
+    return {"ok": True}
+
+
+def _push_loop():
+    """Send a web push 15 min before each course, using cached data only
+    (no extra Pronote calls; the hourly sync owns freshness)."""
+    from zoneinfo import ZoneInfo
+    from pywebpush import webpush, WebPushException
+    sent = set()
+    while True:
+        try:
+            now = datetime.datetime.now(ZoneInfo("Europe/Paris"))
+            today = now.strftime("%Y-%m-%d")
+            data = pronote_client._cache.get("data") or {}
+            vapid = pronote_client.get_vapid()
+            for l in data.get("lessons", []):
+                if l.get("day") != today or l.get("canceled"):
+                    continue
+                try:
+                    sh, sm = map(int, l["start"].split(":"))
+                except Exception:
+                    continue
+                start = now.replace(hour=sh, minute=sm, second=0, microsecond=0)
+                delta = (start - now).total_seconds()
+                key = (today, l["start"], l["subject"])
+                if 0 <= delta <= 15 * 60 and key not in sent:
+                    sent.add(key)
+                    payload = json.dumps({
+                        "title": f"Cours dans 15 min : {l['subject']}",
+                        "body": f"{l['start']}–{l['end']}" +
+                                (f" · {l['room']}" if l.get("room") else "") +
+                                (f" · {l['teacher']}" if l.get("teacher") else ""),
+                    })
+                    for sub in pronote_client.load_subs():
+                        try:
+                            webpush(subscription_info=sub, data=payload,
+                                    vapid_private_key=vapid["private"],
+                                    vapid_claims={"sub": "mailto:espace-app@example.com"})
+                        except WebPushException as e:
+                            print("push failed:", e.response.status_code if e.response else e)
+                            if e.response is not None and e.response.status_code in (404, 410):
+                                subs = [x for x in pronote_client.load_subs()
+                                        if x.get("endpoint") != sub["endpoint"]]
+                                pronote_client.save_subs(subs)
+                        except Exception as e:
+                            print("push error:", e)
+        except Exception as e:
+            print("push loop error:", e)
+        time.sleep(30)
+
+
 @app.on_event("startup")
 async def startup():
     import threading
     threading.Thread(target=lambda: pronote_client.fetch_all(), daemon=True).start()
     pronote_client.start_background()
+    threading.Thread(target=_push_loop, daemon=True).start()
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
