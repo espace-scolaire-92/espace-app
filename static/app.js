@@ -10,6 +10,12 @@ function subjColor(name) {
   return COLORS[h % COLORS.length];
 }
 const escapeText = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;"})[c]);
+const ICO = {
+  hw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V4z"/><path d="M8.5 12.5l2.4 2.4 4.6-4.9"/></svg>',
+  eval: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3.2 2"/></svg>',
+  msg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8c-1.3 0-2.6-.3-3.7-.9L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".4" fill="currentColor"/></svg>',
+};
 const fmtDay = iso => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 
 /* ---------- Sheen: specular highlight follows pointer ---------- */
@@ -270,17 +276,17 @@ async function loadAccueil() {
   const unread = discj.discussions.filter(d => d.unread);
   const infos = (infoj.infos || []).filter(i => !i.read);
   const tiles = [
-    { n: open.length, l: "devoir" + (open.length > 1 ? "s" : ""), tab: "hw", icon: "✏️" },
-    { n: evals.length, l: "éval" + (evals.length > 1 ? "s" : "") + " sem.", tab: "today", icon: "📝" },
-    { n: unread.length, l: "message" + (unread.length > 1 ? "s" : ""), tab: "disc", icon: "💬" },
-    { n: infos.length, l: "info" + (infos.length > 1 ? "s" : "") + " non lue" + (infos.length > 1 ? "s" : ""), tab: "disc", icon: "📰" },
+    { n: open.length, l: "devoir" + (open.length > 1 ? "s" : ""), tab: "hw", icon: ICO.hw, c: "#30d158" },
+    { n: evals.length, l: "éval" + (evals.length > 1 ? "s" : "") + " sem.", tab: "today", icon: ICO.eval, c: "#ff9f0a" },
+    { n: unread.length, l: "message" + (unread.length > 1 ? "s" : ""), tab: "disc", icon: ICO.msg, c: "#0a84ff" },
+    { n: infos.length, l: "info" + (infos.length > 1 ? "s" : "") + " non lue" + (infos.length > 1 ? "s" : ""), tab: "disc", icon: ICO.info, c: "#bf5af2" },
   ];
   const tg = $("#acc-tiles");
   tg.innerHTML = "";
   tiles.forEach(t => {
     const el = document.createElement("div");
     el.className = "card glass pressable tile";
-    el.innerHTML = `<div class="t-icon">${t.icon}</div><div class="t-n">${t.n || "0"}</div><div class="t-l">${t.l}</div>`;
+    el.innerHTML = `<div class="t-icon" style="color:${t.c}">${t.icon}</div><div class="t-n">${t.n || "0"}</div><div class="t-l">${t.l}</div>`;
     el.addEventListener("click", () => switchTab(t.tab));
     tg.appendChild(el);
   });
@@ -314,13 +320,13 @@ async function loadVieSco() {
   box.innerHTML = "";
   const chip = ok => ok ? '<span class="vs-chip ok">Justifié</span>' : '<span class="vs-chip ko">Non justifié</span>';
   const groups = [
-    { title: "Absences", items: v.absences || [], icon: "🚫",
+    { title: "Absences", items: v.absences || [], icon: "",
       line: a => `Le ${escapeText(a.from)}${a.to ? " → " + escapeText(a.to) : ""}${a.hours ? " · " + escapeText(a.hours) : ""}`,
       meta: a => escapeText(a.reasons || "") , chipOf: a => chip(a.justified) },
-    { title: "Retards", items: v.delays || [], icon: "⏰",
+    { title: "Retards", items: v.delays || [], icon: "",
       line: d => `Le ${escapeText(d.date)}${d.minutes ? " · " + escapeText(d.minutes) : ""}`,
       meta: d => escapeText(d.reason || ""), chipOf: d => chip(d.justified) },
-    { title: "Sanctions", items: v.punishments || [], icon: "⚠️",
+    { title: "Sanctions", items: v.punishments || [], icon: "",
       line: pu => `${escapeText(pu.nature || "Sanction")} · le ${escapeText(pu.date)}`,
       meta: pu => escapeText([pu.reasons, pu.giver].filter(Boolean).join(" — ")), chipOf: () => "" },
   ];
