@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Espace Joseph</title>
+<meta name="theme-color" content="#06060b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Espace">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/static/styles.css?v=4">
+</head>
+<body>
+<div class="aurora"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div></div>
+<div class="noise"></div>
+
+<header>
+  <div class="h-text">
+    <div class="greeting" id="greeting">Bonjour</div>
+    <h1 class="largetitle" id="title">Accueil</h1>
+    <div class="sync" id="sync" role="status"></div>
+  </div>
+  <button class="refresh" id="refresh" aria-label="Actualiser" title="Actualiser">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg>
+  </button>
+</header>
+
+<main>
+  <!-- ACCUEIL -->
+  <section class="view active" id="view-accueil">
+    <div id="acc-next"></div>
+    <div class="section-title">Devoirs à rendre <span class="count" id="acc-hw-count"></span></div>
+    <div id="acc-hw"></div>
+    <div class="section-title">Évals cette semaine</div>
+    <div id="acc-evals"></div>
+    <div class="section-title">Messages non lus <span class="count" id="acc-unread-count"></span></div>
+    <div id="acc-unread"></div>
+  </section>
+
+  <!-- TODAY -->
+  <section class="view" id="view-today">
+    <div class="seg glass" id="edt-seg">
+      <button data-d="0" class="on">Aujourd'hui</button>
+      <button data-d="1">Demain</button>
+      <button data-d="2">Semaine</button>
+    </div>
+    <div id="lessons-list"></div>
+    <div class="pull-hint">Tire vers le bas pour actualiser</div>
+  </section>
+
+  <!-- HOMEWORK -->
+  <section class="view" id="view-hw">
+    <div id="hw-list"></div>
+  </section>
+
+  <!-- DISCUSSIONS -->
+  <section class="view" id="view-disc">
+    <div id="disc-list"></div>
+  </section>
+
+  <!-- ASSISTANT -->
+  <section class="view" id="view-chat">
+    <div class="chips" id="chips"></div>
+    <div class="chat-scroll" id="chat-scroll"></div>
+  </section>
+</main>
+
+<div class="chatbar" id="chatbar">
+  <div class="glass">
+    <input id="chat-input" type="text" placeholder="Demande quelque chose…" enterkeyhint="send" autocomplete="off">
+    <button class="send" id="chat-send" aria-label="Envoyer">↑</button>
+  </div>
+</div>
+
+<nav class="tabbar glass" id="tabbar">
+  <div class="glass-indicator" id="tab-ind"></div>
+  <button class="tab on" data-view="accueil">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8a2 2 0 0 1-2 2h-3.5v-6h-5v6H6a2 2 0 0 1-2-2v-8z"/></svg>
+    Accueil
+  </button>
+  <button class="tab" data-view="today">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="4"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+    Cours
+  </button>
+  <button class="tab" data-view="hw">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V4z"/><path d="M8.5 12.5l2.4 2.4 4.6-4.9"/></svg>
+    Devoirs
+  </button>
+  <button class="tab" data-view="disc">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8c-1.3 0-2.6-.3-3.7-.9L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+    Messages
+  </button>
+  <button class="tab" data-view="chat">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z"/></svg>
+    Assistant
+  </button>
+</nav>
+
+<script src="/static/app.js?v=4"></script>
+</body>
+</html>
