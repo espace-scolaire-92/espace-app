@@ -192,6 +192,12 @@ def fetch_all():
             continue
         seen.add(key)
         lessons_json.append(_lesson_json(l))
+    # Dedupe replacements: drop a canceled lesson when a non-canceled one overlaps its slot
+    active = [l for l in lessons_json if not l["canceled"]]
+    def overlapped_by_active(l):
+        return any(a["day"] == l["day"] and a["start"] < l["end"] and a["end"] > l["start"]
+                   for a in active)
+    lessons_json = [l for l in lessons_json if not l["canceled"] or not overlapped_by_active(l)]
     data["lessons"] = lessons_json
 
     # Homework: today -> +14 days
