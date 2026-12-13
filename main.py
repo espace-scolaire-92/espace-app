@@ -54,7 +54,7 @@ async def gate(request: Request, call_next):
     open_paths = ("/login", "/api/login", "/manifest.webmanifest", "/sw.js", "/icon.png", "/health", "/favicon.ico")
     if path == "/favicon.ico":
         return RedirectResponse("/icon.png")
-    if path.startswith("/api") or path == "/" or path.startswith("/static"):
+    if path.startswith("/api") or path == "/":
         if path not in open_paths and not authed(request):
             if path.startswith("/api"):
                 return JSONResponse({"error": "auth"}, status_code=401)

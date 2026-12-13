@@ -1,7 +1,7 @@
-const CACHE = "espace-v3";
-const SHELL = [ "/static/styles.css", "/static/app.js", "/icon.png", "/manifest.webmanifest"];
+const CACHE = "espace-v4";
+const ASSETS = ["/static/styles.css?v=4", "/static/app.js?v=4", "/icon.png", "/manifest.webmanifest"];
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys =>
@@ -9,14 +9,17 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
-  if (url.pathname.startsWith("/api") || e.request.mode === "navigate" || e.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (!url.pathname.startsWith("/static/") && url.pathname !== "/icon.png" && url.pathname !== "/manifest.webmanifest") return;
   e.respondWith(
     caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {
-      if (r.ok && e.request.method === "GET") {
+      // Never cache a redirected or failed response (auth gate redirects once
+      // poisoned the cache with login-page HTML served as CSS/JS).
+      if (r.ok && !r.redirected) {
         const clone = r.clone();
         caches.open(CACHE).then(c => c.put(e.request, clone));
       }
       return r;
-    }).catch(() => Response.error()))
+    }))
   );
 });
