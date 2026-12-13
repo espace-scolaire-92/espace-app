@@ -11,7 +11,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon.png?v=5">
 <link rel="icon" href="/icon.png?v=5">
-<link rel="stylesheet" href="/static/styles.css?v=9">
+<link rel="stylesheet" href="/static/styles.css?v=8">
 </head>
 <body>
 <div class="aurora"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div></div>
@@ -36,15 +36,6 @@
 <main>
   <!-- ACCUEIL -->
   <section class="view active" id="view-accueil">
-    <div id="reconnect-card" hidden>
-      <div class="card glass pressable row" id="reconnect-open" style="padding:16px;border-color:rgba(255,159,10,.5)">
-        <div class="l-info">
-          <div class="l-subject" style="color:#ffb35c">Connexion Pronote à refaire</div>
-          <div class="l-meta">Touche ici pour reconnecter avec un nouveau QR code (1 min)</div>
-        </div>
-        <div class="chevron">›</div>
-      </div>
-    </div>
     <div id="acc-next"></div>
     <div class="tile-grid" id="acc-tiles"></div>
     <div class="section-title">À préparer</div>
@@ -90,26 +81,6 @@
   </section>
 </main>
 
-<div class="sheet" id="reconnect-sheet" hidden>
-  <div class="sheet-back" id="reconnect-back"></div>
-  <div class="sheet-card glass">
-    <div class="sheet-grip"></div>
-    <div class="sheet-title" style="margin-bottom:10px">Reconnecter Pronote</div>
-    <div class="rc-steps">
-      <div>1. Dans l'appli Pronote : <b>Paramètres → Récupérer un QR code</b> (choisis un code à 4 chiffres)</div>
-      <div>2. Fais une <b>capture d'écran</b> du QR affiché</div>
-      <div>3. Ajoute la capture ici et entre le code choisi :</div>
-    </div>
-    <label class="rc-upload pressable" for="rc-file">
-      <span id="rc-file-label">📷 Choisir la capture du QR</span>
-      <input id="rc-file" type="file" accept="image/*" hidden>
-    </label>
-    <div class="rc-pin"><input id="rc-pin" type="password" inputmode="numeric" maxlength="6" placeholder="Code du QR"></div>
-    <button class="rc-submit pressable" id="rc-submit">Reconnecter</button>
-    <div class="rc-status" id="rc-status"></div>
-  </div>
-</div>
-
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-back" id="sheet-back"></div>
   <div class="sheet-card glass" id="sheet-card"></div>
@@ -151,6 +122,6 @@
   </button>
 </nav>
 
-<script src="/static/app.js?v=9"></script>
+<script src="/static/app.js?v=8"></script>
 </body>
 </html>

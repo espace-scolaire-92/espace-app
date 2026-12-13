@@ -2,7 +2,4 @@ fastapi
 uvicorn[standard]
 pronotepy==2.15.7
 requests
-python-multipart
 pywebpush
-opencv-python-headless
-numpy

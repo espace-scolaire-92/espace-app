@@ -112,60 +112,6 @@ def _gh_write_json(path, obj, sha=None):
         print("gh write failed:", path, e)
 
 
-_INSTANCE_ID = os.environ.get("RENDER_INSTANCE_ID", "") or os.urandom(4).hex()
-_LOCK_TTL = 180  # seconds
-
-
-def _login_lock_acquire():
-    """Cross-instance mutex via the creds repo: the contents API's sha-gated
-    write is our compare-and-swap, so two instances can't login at once."""
-    if not (GITHUB_TOKEN and CREDS_REPO):
-        return None  # single-instance dev: no lock needed
-    deadline = time.time() + 150
-    while time.time() < deadline:
-        lock, sha = _gh_read_json("login_lock.json")
-        now = time.time()
-        if lock and lock.get("owner") and now - lock.get("ts", 0) < _LOCK_TTL and lock.get("owner") != _INSTANCE_ID:
-            time.sleep(4)
-            continue
-        try:
-            import base64
-            body = {"message": "login lock",
-                    "content": base64.b64encode(json.dumps({"owner": _INSTANCE_ID, "ts": now}).encode()).decode()}
-            if sha:
-                body["sha"] = sha
-            r = requests.put(
-                f"https://api.github.com/repos/{CREDS_REPO}/contents/login_lock.json",
-                headers={"Authorization": f"Bearer {GITHUB_TOKEN}",
-                         "Accept": "application/vnd.github+json"}, json=body, timeout=15)
-            if r.ok:
-                return True
-            # 409/422 = another instance won the CAS; loop and re-check
-        except Exception as e:
-            print("lock write failed:", e)
-        time.sleep(3)
-    print("login lock not acquired; proceeding without it")
-    return False
-
-
-def _login_lock_release():
-    if not (GITHUB_TOKEN and CREDS_REPO):
-        return
-    try:
-        _, sha = _gh_read_json("login_lock.json")
-        import base64
-        body = {"message": "login lock release",
-                "content": base64.b64encode(json.dumps({"owner": None, "ts": time.time()}).encode()).decode()}
-        if sha:
-            body["sha"] = sha
-        requests.put(
-            f"https://api.github.com/repos/{CREDS_REPO}/contents/login_lock.json",
-            headers={"Authorization": f"Bearer {GITHUB_TOKEN}",
-                     "Accept": "application/vnd.github+json"}, json=body, timeout=15)
-    except Exception as e:
-        print("lock release failed:", e)
-
-
 _vapid = {}
 
 
@@ -219,61 +165,40 @@ def _login():
     wait = _backoff_until - time.time()
     if wait > 0:
         raise RuntimeError(f"pronote login backoff, retry in {int(wait)}s")
+    creds = _load_creds_local() or _load_creds_github()
+    if not creds:
+        raise RuntimeError("no credentials available")
     global last_error
-    locked = _login_lock_acquire()
     try:
-        # Fresh read INSIDE the lock: another instance may have just rotated.
-        creds = _load_creds_github() or _load_creds_local()
-        if not creds:
-            raise RuntimeError("no credentials available")
-        try:
-            client = pronotepy.Client.token_login(**creds)
-            if not client.logged_in:
-                raise RuntimeError("pronote login failed (credentials rejected)")
-        except Exception as e:
-            # One retry with re-read creds: covers a concurrent rotation finishing
-            # just after our first read.
-            print("pronote login error, retrying with fresh creds:", e)
-            time.sleep(5)
-            creds = _load_creds_github() or creds
-            try:
-                client = pronotepy.Client.token_login(**creds)
-                if not client.logged_in:
-                    raise RuntimeError("pronote login failed (credentials rejected)")
-            except Exception as e2:
-                last_error = f"{type(e2).__name__}: {e2}"
-                print("pronote login error:", last_error)
-                _backoff_until = time.time() + 600  # 10 min cooldown after a failed login
-                raise
-        _backoff_until = 0.0
-        last_error = ""
-        _save_creds(client.export_credentials())
-        return client
-    finally:
-        if locked:
-            _login_lock_release()
+        client = pronotepy.Client.token_login(**creds)
+        if not client.logged_in:
+            raise RuntimeError("pronote login failed (credentials rejected)")
+    except Exception as e:
+        last_error = f"{type(e).__name__}: {e}"
+        print("pronote login error:", last_error)
+        _backoff_until = time.time() + 600  # 10 min cooldown after a failed login
+        raise
+    _backoff_until = 0.0
+    last_error = ""
+    _save_creds(client.export_credentials())
+    return client
 
 
 def bootstrap(qr_json, pin):
     """One-shot recovery: convert a fresh mobile QR code into a token chain."""
     global _client, _backoff_until, last_error
     import uuid as _uuid
-    locked = _login_lock_acquire()
-    try:
-        with _lock:
-            client = pronotepy.Client.qrcode_login(qr_json, str(pin), str(_uuid.uuid4()))
-            if not client.logged_in:
-                last_error = "bootstrap: qrcode_login rejected"
-                raise RuntimeError(last_error)
-            creds = client.export_credentials()
-            _save_creds(creds)
-            _client = client
-            _backoff_until = 0.0
-            last_error = ""
-        return True
-    finally:
-        if locked:
-            _login_lock_release()
+    with _lock:
+        client = pronotepy.Client.qrcode_login(qr_json, str(pin), str(_uuid.uuid4()))
+        if not client.logged_in:
+            last_error = "bootstrap: qrcode_login rejected"
+            raise RuntimeError(last_error)
+        creds = client.export_credentials()
+        _save_creds(creds)
+        _client = client
+        _backoff_until = 0.0
+        last_error = ""
+    return True
 
 
 def get_client():

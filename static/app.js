@@ -625,8 +625,6 @@ async function boot() {
   if (qp.get("d") === "1") edtState.date.setDate(edtState.date.getDate() + 1);
   loadEDT();
   setupPush();
-  setupReconnect();
-  checkPronoteHealth();
   loadHW();
   loadInfo();
   loadDisc();
