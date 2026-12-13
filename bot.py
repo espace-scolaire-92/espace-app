@@ -52,6 +52,67 @@ DAYS_FR = {"lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3,
            "vendredi": 4, "samedi": 5, "dimanche": 6}
 
 
+def _norm(t):
+    import unicodedata
+    t = unicodedata.normalize("NFD", (t or "").lower())
+    return "".join(c for c in t if unicodedata.category(c) != "Mn")
+
+
+JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+        "août", "septembre", "octobre", "novembre", "décembre"]
+
+
+def _day_bold(iso):
+    d = __import__("datetime").date.fromisoformat(iso)
+    return f"**{JOURS[d.weekday()]} {d.day} {MOIS[d.month - 1]}**"
+
+
+def _group_by_day(lines_by_day):
+    out = []
+    for iso in sorted(lines_by_day):
+        out.append(_day_bold(iso))
+        out.extend(lines_by_day[iso])
+    return "\n".join(out)
+
+
+def _find_program(ev, discussions, q_keywords):
+    """Best teacher discussion that looks like the eval's program. None if nothing solid."""
+    best, best_score = None, 0
+    teacher = _norm(ev.get("teacher", ""))
+    surname = teacher.split()[0] if teacher else ""
+    for d in discussions:
+        hay = _norm((d.get("subject") or "") + " " + (d.get("author") or ""))
+        score = 0
+        if surname and len(surname) > 2 and surname in hay:
+            score += 3
+        if any(k in hay for k in ("eval", "controle", "interro", "sujet", "dst", "programme")):
+            score += 1
+        for kw in q_keywords:
+            if kw in hay:
+                score += 2
+        if score > best_score:
+            best, best_score = d, score
+    return best if best_score >= 3 else None
+
+
+def _program_block(ev, discussions, q_keywords):
+    d = _find_program(ev, discussions, q_keywords)
+    if not d:
+        return "Programme non posté dans tes messages — demande au prof ou à la classe."
+    msgs = d.get("messages") or []
+    content = ""
+    for m in reversed(msgs):
+        if (m.get("content") or "").strip():
+            content = m["content"].strip()
+            break
+    if not content:
+        return f"Discussion « {d['subject']} » trouvée mais le contenu n'est pas lisible."
+    if len(content) > 420:
+        content = content[:420].rsplit(" ", 1)[0] + "…"
+    return f"Le prof a posté dans « {d['subject']} » :\n« {content} »"
+
+
 def _resolve_day(m, today):
     """Return (date, label) for a day mention in the normalized message."""
     if "apres-demain" in m:
@@ -95,27 +156,61 @@ def _fallback(message, data):
             out.append(f"{l['start']}-{l['end']} : {l['subject']}{tag}")
         return "\n".join(out)
 
-    if "eval" in m or "controle" in m or "interro" in m:
+    ask_program = any(w in m for w in ("programme", "reviser", "revise", "sujet", "apprendre", "quoi", "chapitre"))
+    if "eval" in m or "controle" in m or "interro" in m or (ask_program and "quoi" in m):
         lessons = data.get("lessons", [])
+        discussions = data.get("discussions", [])
+        q_kw = [w for w in ("math", "espagnol", "anglais", "francais", "histoire", "geo",
+                            "svt", "physique", "chimie", "hebreu", "eps", "sport", "musique",
+                            "emc", "techno", "art", "halacha", "tefila") if w in m]
         if day is not None:
             ds = day.strftime("%Y-%m-%d")
             evals = [l for l in lessons if l.get("is_eval") and l["day"] == ds and not l["canceled"]]
+            if q_kw:
+                evals = [l for l in evals if any(k in _norm(l.get("subject", "") + " " + l.get("teacher", "")) for k in q_kw)] or evals
             if not evals:
                 return f"Pas d'évaluation prévue {label} ({day.strftime('%d/%m')})."
+            if ask_program:
+                parts = [f"Évals {label} ({_day_bold(ds).strip('*')}) :"]
+                for l in evals:
+                    who = l.get("teacher") or l.get("subject")
+                    parts.append(f"\n• {l['start']}–{l['end']} · {who}")
+                    parts.append(_program_block(l, discussions, q_kw))
+                return "\n".join(parts)
             n = len(evals)
-            head = f"{n} éval{'s' if n > 1 else ''} {label} ({day.strftime('%d/%m')}) :"
-            return head + "\n" + _eval_lines(evals)
+            head = f"{n} éval{'s' if n > 1 else ''} {label} :"
+            return head + "\n" + _day_bold(ds) + "\n" + _eval_lines(evals)
         week = [(today + datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)]
         evals = [l for l in lessons if l.get("is_eval") and l["day"] in week and not l["canceled"]]
         if not evals:
             return "Pas d'évaluation prévue cette semaine."
-        return "Évals cette semaine :\n" + "\n".join(
-            f"- {l['day']} {l['start']}" + (f" ({l['teacher']})" if l.get("teacher") else "") for l in evals)
+        if ask_program:
+            by_day = {}
+            for l in evals[:8]:
+                by_day.setdefault(l["day"], []).append(
+                    f"• {l['start']}–{l['end']} · {l.get('teacher') or l['subject']}\n" +
+                    _program_block(l, discussions, q_kw))
+            return "Évals et programmes cette semaine :\n" + _group_by_day(by_day)
+        by_day = {}
+        for l in sorted(evals, key=lambda x: (x["day"], x["start"])):
+            by_day.setdefault(l["day"], []).append(
+                f"• {l['start']}–{l['end']} · {l['subject']}" + (f" ({l['teacher']})" if l.get("teacher") else ""))
+        return "Évals cette semaine :\n" + _group_by_day(by_day)
 
+    if "semaine" in m and ("cours" in m or "emploi" in m or "edt" in m):
+        week = [(today + datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)]
+        ls = [l for l in data.get("lessons", []) if l["day"] in week]
+        if not ls:
+            return "Pas de cours trouvé cette semaine."
+        by_day = {}
+        for l in sorted(ls, key=lambda x: (x["day"], x["start"])):
+            tag = " (annulé)" if l["canceled"] else ""
+            by_day.setdefault(l["day"], []).append(f"• {l['start']}–{l['end']} · {l['subject']}{tag}")
+        return "Ta semaine :\n" + _group_by_day(by_day)
     if "cours" in m or ("quoi" in m and "prendre" in m) or "journee" in m:
         if day is not None:
-            return f"Tes cours {label} :\n" + day_lessons(day)
-        return "Tes cours de demain :\n" + day_lessons(today + datetime.timedelta(days=1))
+            return f"Tes cours {label} :\n" + _day_bold(day.strftime("%Y-%m-%d")) + "\n" + day_lessons(day)
+        return "Tes cours de demain :\n" + _day_bold((today + datetime.timedelta(days=1)).strftime("%Y-%m-%d")) + "\n" + day_lessons(today + datetime.timedelta(days=1))
     if "retard" in m or "absence" in m or "sanction" in m or "vie scolaire" in m or "exclu" in m:
         v = data.get("viesco", {})
         out = []

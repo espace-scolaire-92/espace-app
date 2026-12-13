@@ -562,7 +562,7 @@ const history = [];
 function addBubble(text, me) {
   const b = document.createElement("div");
   b.className = "bubble " + (me ? "me" : "bot glass");
-  b.textContent = text;
+  b.innerHTML = escapeText(text).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
   $("#chat-scroll").appendChild(b);
   views.chat.scrollIntoView(false);
   return b;
