@@ -155,6 +155,31 @@ async def api_menus(request: Request):
     return {"menus": _data(request)["menus"]}
 
 
+@app.get("/api/diag")
+async def api_diag(request: Request):
+    return {
+        "last_error": pronote_client.last_error,
+        "cache_age_s": int(__import__("time").time() - pronote_client._cache["ts"]) if pronote_client._cache["ts"] else None,
+        "has_data": bool(pronote_client._cache["data"]),
+    }
+
+
+@app.post("/api/bootstrap")
+async def api_bootstrap(request: Request):
+    body = await request.json()
+    qr = body.get("qr")
+    pin = body.get("pin", "")
+    if not isinstance(qr, dict) or "jeton" not in qr:
+        return JSONResponse({"ok": False, "error": "bad qr payload"}, status_code=400)
+    try:
+        pronote_client.bootstrap(qr, pin)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=502)
+    import threading
+    threading.Thread(target=lambda: pronote_client.force_refresh(), daemon=True).start()
+    return {"ok": True}
+
+
 @app.post("/api/refresh")
 async def api_refresh(request: Request):
     data = pronote_client.force_refresh()

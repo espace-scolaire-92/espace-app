@@ -73,6 +73,7 @@ def _save_creds(creds):
 
 
 _backoff_until = 0.0
+last_error = ""
 
 
 def _login():
@@ -85,16 +86,37 @@ def _login():
     creds = _load_creds_local() or _load_creds_github()
     if not creds:
         raise RuntimeError("no credentials available")
+    global last_error
     try:
         client = pronotepy.Client.token_login(**creds)
         if not client.logged_in:
-            raise RuntimeError("pronote login failed")
-    except Exception:
+            raise RuntimeError("pronote login failed (credentials rejected)")
+    except Exception as e:
+        last_error = f"{type(e).__name__}: {e}"
+        print("pronote login error:", last_error)
         _backoff_until = time.time() + 600  # 10 min cooldown after a failed login
         raise
     _backoff_until = 0.0
+    last_error = ""
     _save_creds(client.export_credentials())
     return client
+
+
+def bootstrap(qr_json, pin):
+    """One-shot recovery: convert a fresh mobile QR code into a token chain."""
+    global _client, _backoff_until, last_error
+    import uuid as _uuid
+    with _lock:
+        client = pronotepy.Client.qrcode_login(qr_json, str(pin), str(_uuid.uuid4()))
+        if not client.logged_in:
+            last_error = "bootstrap: qrcode_login rejected"
+            raise RuntimeError(last_error)
+        creds = client.export_credentials()
+        _save_creds(creds)
+        _client = client
+        _backoff_until = 0.0
+        last_error = ""
+    return True
 
 
 def get_client():
