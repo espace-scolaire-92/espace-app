@@ -166,6 +166,11 @@ async def api_discussions(request: Request):
     return {"discussions": _data(request)["discussions"]}
 
 
+@app.get("/api/info")
+async def api_info(request: Request):
+    return {"infos": _data(request).get("infos", [])}
+
+
 @app.get("/api/grades")
 async def api_grades(request: Request):
     return {"grades": _data(request)["grades"]}

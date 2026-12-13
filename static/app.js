@@ -2,7 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { accueil: "Accueil", today: "Emploi du temps", hw: "Devoirs", disc: "Messages", chat: "Assistant" };
+const TITLES = { accueil: "Accueil", today: "Emploi du temps", hw: "Devoirs", disc: "Communication", chat: "Assistant" };
 const COLORS = ["#5e5ce6", "#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2", "#64d2ff", "#ffd60a", "#ff6482", "#6ac4dc", "#98989d"];
 function subjColor(name) {
   let h = 0;
@@ -156,6 +156,44 @@ async function loadHW() {
       el.querySelector(".check").classList.toggle("done", done);
       api("/api/homework/done", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: h.id, done }) }).catch(() => {});
     });
+    box.appendChild(el);
+  });
+}
+
+/* ---------- Communication : sous-onglets ---------- */
+$$("#comm-seg button").forEach(b => b.addEventListener("click", () => {
+  $$("#comm-seg button").forEach(x => x.classList.toggle("on", x === b));
+  $("#info-list").hidden = b.dataset.c !== "info";
+  $("#disc-list").hidden = b.dataset.c !== "disc";
+}));
+
+async function loadInfo() {
+  const box = $("#info-list");
+  box.innerHTML = '<div class="empty">Chargement…</div>';
+  let infos = [];
+  try { infos = (await api("/api/info")).infos || []; } catch {}
+  box.innerHTML = "";
+  if (!infos.length) { box.innerHTML = '<div class="empty"><span class="big">📰</span>Aucune information</div>'; return; }
+  infos.forEach(i => {
+    const el = document.createElement(i.content ? "details" : "div");
+    el.className = "card glass disc info";
+    const head = `
+        <div class="avatar" style="background:linear-gradient(160deg, #0a84ffe6, #0a84ff99)">i</div>
+        <div class="l-info">
+          <div class="l-subject">${escapeText(i.title)}</div>
+          <div class="l-meta">${escapeText([i.author, i.date].filter(Boolean).join(" · "))}</div>
+        </div>
+        ${i.survey ? '<span class="badge-info badge-survey">Sondage</span>' : (i.category ? `<span class="badge-info">${escapeText(i.category)}</span>` : "")}
+        ${!i.read ? '<div class="dot"></div>' : ""}`;
+    if (i.content) {
+      el.innerHTML = `
+      <summary class="d-top">${head}
+        <div class="chevron" aria-hidden="true">▾</div>
+      </summary>
+      <div class="msgs"><div class="d-msg"><div class="msg-body">${escapeText(i.content)}</div></div></div>`;
+    } else {
+      el.innerHTML = `<div class="d-top">${head}</div>`;
+    }
     box.appendChild(el);
   });
 }
@@ -363,6 +401,7 @@ async function boot() {
   $$("#edt-seg button").forEach(x => x.classList.toggle("on", +x.dataset.d === d0));
   loadEDT(d0);
   loadHW();
+  loadInfo();
   loadDisc();
   loadAccueil();
   if (qp.get("tab") && views[qp.get("tab")]) {
@@ -387,7 +426,7 @@ async function refreshScreen() {
     const r = await api("/api/refresh", { method: "POST" });
     if (!r.ok) throw new Error("sync unavailable");
     const d = +($("#edt-seg .on")?.dataset.d || 0);
-    await Promise.all([loadAccueil(), loadEDT(d), loadHW(), loadDisc()]);
+    await Promise.all([loadAccueil(), loadEDT(d), loadHW(), loadInfo(), loadDisc()]);
     const dt = new Date(r.fetched_at + "Z");
     $("#sync").textContent = "Dernière synchro : " + dt.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
   } catch { $("#sync").textContent = "Synchro Pronote indisponible pour le moment"; }

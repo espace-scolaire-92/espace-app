@@ -263,6 +263,29 @@ def _fetch_all():
         print("discussions fetch error:", e)
     data["discussions"] = discs[:15]
 
+    # Informations et sondages (read-only in v1)
+    infos = []
+    try:
+        for i in list(client.information_and_surveys())[:10]:
+            item = {
+                "id": str(i.id),
+                "title": i.title or "(sans titre)",
+                "author": getattr(i, "author", "") or "",
+                "date": i.creation_date.strftime("%d/%m") if getattr(i, "creation_date", None) else "",
+                "category": getattr(i, "category", "") or "",
+                "survey": bool(getattr(i, "survey", False)),
+                "read": bool(getattr(i, "read", True)),
+                "content": "",
+            }
+            try:
+                item["content"] = _strip_html(i.content() or "")
+            except Exception as e:
+                print("info content fetch error:", type(e).__name__)
+            infos.append(item)
+    except Exception as e:
+        print("infos fetch error:", e)
+    data["infos"] = infos
+
     # Grades for current period (best effort)
     grades = []
     try:

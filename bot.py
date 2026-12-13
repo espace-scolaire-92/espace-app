@@ -48,16 +48,45 @@ def _context(data):
     return "\n".join(lines)
 
 
+DAYS_FR = {"lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3,
+           "vendredi": 4, "samedi": 5, "dimanche": 6}
+
+
+def _resolve_day(m, today):
+    """Return (date, label) for a day mention in the normalized message."""
+    if "apres-demain" in m:
+        return today + datetime.timedelta(days=2), "après-demain"
+    if "demain" in m:
+        return today + datetime.timedelta(days=1), "demain"
+    if "aujourd" in m or "ce soir" in m or "ce jour" in m:
+        return today, "aujourd'hui"
+    for name, idx in DAYS_FR.items():
+        if name in m:
+            delta = (idx - today.weekday()) % 7 or 7
+            return today + datetime.timedelta(days=delta), name
+    return None, None
+
+
+def _eval_lines(evals):
+    return "\n".join(
+        "- {} · {}-{}{}".format(
+            l["subject"],
+            l["start"], l["end"],
+            f" ({l['teacher']})" if l.get("teacher") else (f" · {l['room']}" if l.get("room") else ""))
+        for l in evals)
+
+
 def _fallback(message, data):
     """Simple intent matching when no LLM key is configured."""
     import unicodedata
     m = unicodedata.normalize("NFD", message.lower())
     m = "".join(c for c in m if unicodedata.category(c) != "Mn")
     today = datetime.date.today()
+    day, label = _resolve_day(m, today)
 
-    def day_lessons(offset):
-        day = (today + datetime.timedelta(days=offset)).strftime("%Y-%m-%d")
-        ls = [l for l in data.get("lessons", []) if l["day"] == day]
+    def day_lessons(d):
+        ds = d.strftime("%Y-%m-%d")
+        ls = [l for l in data.get("lessons", []) if l["day"] == ds]
         if not ls:
             return "Pas de cours ce jour-là."
         out = []
@@ -66,21 +95,32 @@ def _fallback(message, data):
             out.append(f"{l['start']}-{l['end']} : {l['subject']}{tag}")
         return "\n".join(out)
 
-    if any(w in m for w in ("demain",) ) and ("cours" in m or "quoi" in m or "journee" in m or "prendre" in m):
-        return "Tes cours de demain :\n" + day_lessons(1)
-    if "cours" in m and ("aujourd" in m or "ce jour" in m):
-        return "Tes cours d'aujourd'hui :\n" + day_lessons(0)
+    if "eval" in m or "controle" in m or "interro" in m:
+        lessons = data.get("lessons", [])
+        if day is not None:
+            ds = day.strftime("%Y-%m-%d")
+            evals = [l for l in lessons if l.get("is_eval") and l["day"] == ds and not l["canceled"]]
+            if not evals:
+                return f"Pas d'évaluation prévue {label} ({day.strftime('%d/%m')})."
+            n = len(evals)
+            head = f"{n} éval{'s' if n > 1 else ''} {label} ({day.strftime('%d/%m')}) :"
+            return head + "\n" + _eval_lines(evals)
+        week = [(today + datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)]
+        evals = [l for l in lessons if l.get("is_eval") and l["day"] in week and not l["canceled"]]
+        if not evals:
+            return "Pas d'évaluation prévue cette semaine."
+        return "Évals cette semaine :\n" + "\n".join(
+            f"- {l['day']} {l['start']}" + (f" ({l['teacher']})" if l.get("teacher") else "") for l in evals)
+
+    if "cours" in m or ("quoi" in m and "prendre" in m) or "journee" in m:
+        if day is not None:
+            return f"Tes cours {label} :\n" + day_lessons(day)
+        return "Tes cours de demain :\n" + day_lessons(today + datetime.timedelta(days=1))
     if "devoir" in m:
         hw = [h for h in data.get("homework", []) if not h["done"]]
         if not hw:
             return "Aucun devoir à faire. Profite !"
         return "Devoirs à faire :\n" + "\n".join(f"- pour le {h['due']} [{h['subject']}] {h['description'][:100]}" for h in hw[:10])
-    if "eval" in m or "controle" in m or "interro" in m:
-        week = [(today + datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)]
-        evals = [l for l in data.get("lessons", []) if l.get("is_eval") and l["day"] in week and not l["canceled"]]
-        if not evals:
-            return "Pas d'évaluation prévue cette semaine."
-        return "Évals cette semaine :\n" + "\n".join(f"- {l['day']} {l['start']} ({l['teacher']})" for l in evals)
     if "note" in m:
         g = data.get("grades", [])[-8:]
         if not g:
