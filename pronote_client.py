@@ -127,9 +127,10 @@ def get_vapid():
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     v = Vapid()
     v.generate_keys()
-    _vapid["private"] = v.private_pem().decode()
-    _vapid["public"] = b64urlencode(
-        v.public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)).decode()
+    priv = v.private_pem()
+    _vapid["private"] = priv.decode() if isinstance(priv, bytes) else priv
+    pub = b64urlencode(v.public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))
+    _vapid["public"] = pub.decode() if isinstance(pub, bytes) else pub
     _gh_write_json("vapid.json", _vapid)
     return _vapid
 
