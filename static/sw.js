@@ -1,5 +1,5 @@
-const CACHE = "espace-v8";
-const ASSETS = ["/static/styles.css?v=8", "/static/app.js?v=8", "/icon.png", "/manifest.webmanifest"];
+const CACHE = "espace-v9";
+const ASSETS = ["/static/styles.css?v=9", "/static/app.js?v=9", "/icon.png", "/manifest.webmanifest"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });

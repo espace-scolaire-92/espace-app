@@ -17,6 +17,7 @@ import pronote_client
 APP_PIN = os.environ.get("APP_PIN", "")
 SECRET = os.environ.get("APP_SECRET", "")
 _login_failures = deque()
+_reconnect_attempts = deque()
 _LOGIN_WINDOW = 15 * 60
 _MAX_LOGIN_ATTEMPTS = 5
 
@@ -194,6 +195,49 @@ async def api_diag(request: Request):
         "cache_age_s": int(__import__("time").time() - pronote_client._cache["ts"]) if pronote_client._cache["ts"] else None,
         "has_data": bool(pronote_client._cache["data"]),
     }
+
+
+@app.post("/api/reconnect")
+async def api_reconnect(request: Request):
+    """In-app Pronote reconnection: Joseph uploads a screenshot of the QR shown
+    by Pronote and types the code he chose for it. Nothing transits via chat.
+    Authenticated (session) + throttled like the PIN gate."""
+    now = time.monotonic()
+    while _reconnect_attempts and now - _reconnect_attempts[0] >= 900:
+        _reconnect_attempts.popleft()
+    if len(_reconnect_attempts) >= 6:
+        return JSONResponse({"ok": False, "error": "rate_limited"}, status_code=429)
+    _reconnect_attempts.append(now)
+    form = await request.form()
+    file = form.get("image")
+    pin = str(form.get("pin", "")).strip()
+    if not file or not pin:
+        return JSONResponse({"ok": False, "error": "missing_fields"}, status_code=400)
+    raw = await file.read()
+    if not raw or len(raw) > 8_000_000:
+        return JSONResponse({"ok": False, "error": "bad_image"}, status_code=400)
+    try:
+        import numpy as np
+        import cv2
+        img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+        text, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"decode_failed"}, status_code=422)
+    if not text:
+        return JSONResponse({"ok": False, "error": "no_qr_found"}, status_code=422)
+    try:
+        qr = json.loads(text)
+    except Exception:
+        return JSONResponse({"ok": False, "error": "qr_not_pronote"}, status_code=422)
+    if not isinstance(qr, dict) or "jeton" not in qr or "url" not in qr:
+        return JSONResponse({"ok": False, "error": "qr_not_pronote"}, status_code=422)
+    try:
+        pronote_client.bootstrap(qr, pin)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}"}, status_code=502)
+    import threading
+    threading.Thread(target=lambda: pronote_client.force_refresh(), daemon=True).start()
+    return {"ok": True}
 
 
 @app.post("/api/bootstrap")
