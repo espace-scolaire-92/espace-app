@@ -339,7 +339,7 @@ async function loadVieSco() {
       return;
     }
     any = true;
-    g.items.forEach(it => {
+    g.items.slice().reverse().forEach(it => {
       const el = document.createElement("div");
       el.className = "card glass row";
       el.style.padding = "12px 14px";
