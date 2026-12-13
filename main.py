@@ -107,7 +107,9 @@ async def health():
 
 @app.get("/sw.js")
 async def sw_root():
-    return FileResponse(os.path.join(STATIC_DIR, "sw.js"), media_type="application/javascript")
+    # No-cache: a stale worker script would keep serving poisoned caches.
+    return FileResponse(os.path.join(STATIC_DIR, "sw.js"), media_type="application/javascript",
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/icon.png")
