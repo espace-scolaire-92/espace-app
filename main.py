@@ -3,6 +3,8 @@ import datetime
 import hashlib
 import hmac
 import os
+import time
+from collections import deque
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, FileResponse
@@ -12,7 +14,10 @@ import bot
 import pronote_client
 
 APP_PIN = os.environ.get("APP_PIN", "")
-SECRET = os.environ.get("APP_SECRET", "dev-secret-change-me")
+SECRET = os.environ.get("APP_SECRET", "")
+_login_failures = deque()
+_LOGIN_WINDOW = 15 * 60
+_MAX_LOGIN_ATTEMPTS = 5
 
 app = FastAPI(title="Espace Joseph")
 
@@ -38,8 +43,8 @@ def _check(token: str) -> bool:
 
 
 def authed(request: Request) -> bool:
-    if not APP_PIN:
-        return True
+    if not APP_PIN or not SECRET:
+        return False
     return _check(request.cookies.get("session", ""))
 
 
@@ -54,15 +59,29 @@ async def gate(request: Request, call_next):
             if path.startswith("/api"):
                 return JSONResponse({"error": "auth"}, status_code=401)
             return RedirectResponse("/login")
-    return await call_next(request)
+    response = await call_next(request)
+    if path.startswith("/api") or path == "/":
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.post("/api/login")
 async def login(request: Request):
+    if not APP_PIN or not SECRET:
+        return JSONResponse({"ok": False}, status_code=503)
     body = await request.json()
     pin = str(body.get("pin", ""))
-    if not APP_PIN or not hmac.compare_digest(pin, APP_PIN):
+    now = time.monotonic()
+    while _login_failures and now - _login_failures[0] >= _LOGIN_WINDOW:
+        _login_failures.popleft()
+    if len(_login_failures) >= _MAX_LOGIN_ATTEMPTS:
+        retry = int(_LOGIN_WINDOW - (now - _login_failures[0])) + 1
+        return JSONResponse({"ok": False, "retry_after": retry}, status_code=429,
+                            headers={"Retry-After": str(retry)})
+    if not hmac.compare_digest(pin.encode(), APP_PIN.encode()):
+        _login_failures.append(now)
         return JSONResponse({"ok": False}, status_code=401)
+    _login_failures.clear()
     exp = int(datetime.datetime.now().timestamp()) + 30 * 24 * 3600
     token = _sign(f"session:{exp}")
     resp = JSONResponse({"ok": True})
@@ -181,9 +200,12 @@ async def api_bootstrap(request: Request):
 
 
 @app.post("/api/refresh")
-async def api_refresh(request: Request):
-    data = pronote_client.force_refresh()
-    return {"ok": True, "fetched_at": data["fetched_at"]}
+def api_refresh(request: Request):
+    try:
+        data = pronote_client.fetch_all()
+    except RuntimeError:
+        return JSONResponse({"ok": False}, status_code=503)
+    return {"ok": not data.get("stale", False), "fetched_at": data["fetched_at"]}
 
 
 @app.post("/api/chat")

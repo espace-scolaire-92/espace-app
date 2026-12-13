@@ -9,6 +9,7 @@ function subjColor(name) {
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return COLORS[h % COLORS.length];
 }
+const escapeText = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;"})[c]);
 const fmtDay = iso => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 
 /* ---------- Sheen: specular highlight follows pointer ---------- */
@@ -76,8 +77,8 @@ function lessonCard(l) {
   el.innerHTML = `
     <div class="pill" style="background:linear-gradient(160deg, ${c}e6, ${c}99)">${l.start}<small>${l.end}</small></div>
     <div class="l-info">
-      <div class="l-subject">${l.subject}</div>
-      <div class="l-meta">${[l.teacher, l.room].filter(Boolean).join(" · ")}</div>
+      <div class="l-subject">${escapeText(l.subject)}</div>
+      <div class="l-meta">${escapeText([l.teacher, l.room].filter(Boolean).join(" · "))}</div>
     </div>
     ${l.canceled ? '<span class="badge-cancel">ANNULÉ</span>' : ""}
     ${l.is_eval && !l.canceled ? '<span class="badge-eval">ÉVAL</span>' : ""}`;
@@ -145,8 +146,8 @@ async function loadHW() {
     el.innerHTML = `
       <div class="check ${h.done ? "done" : ""}">✓</div>
       <div class="l-info">
-        <div class="l-subject" style="color:${subjColor(h.subject)}">${h.subject}</div>
-        <div class="hw-desc">${h.description}</div>
+        <div class="l-subject" style="color:${subjColor(h.subject)}">${escapeText(h.subject)}</div>
+        <div class="hw-desc">${escapeText(h.description)}</div>
       </div>`;
     el.querySelector(".check").addEventListener("click", async ev => {
       ev.stopPropagation();
@@ -168,23 +169,22 @@ async function loadDisc() {
   discussions.forEach(d => {
     const name = d.author || d.subject;
     const initials = name.split(/\s+/).map(w => w[0] || "").join("").slice(0, 2).toUpperCase() || "?";
-    const last = d.messages[d.messages.length - 1];
-    const el = document.createElement("div");
-    el.className = "card glass pressable disc";
+    const last = d.messages.at(-1);
+    const el = document.createElement("details");
+    el.className = "card glass disc";
     el.innerHTML = `
-      <div class="d-top">
-        <div class="avatar" style="background:linear-gradient(160deg, ${subjColor(name)}e6, ${subjColor(name)}99)">${initials}</div>
+      <summary class="d-top">
+        <div class="avatar" style="background:linear-gradient(160deg, ${subjColor(name)}e6, ${subjColor(name)}99)">${escapeText(initials)}</div>
         <div class="l-info">
-          <div class="l-subject">${d.subject}</div>
-          <div class="l-meta">${last ? last.author + (last.date ? " · " + last.date : "") : ""}</div>
+          <div class="l-subject">${escapeText(d.subject)}</div>
+          <div class="l-meta">${last ? escapeText(last.author + (last.date ? " · " + last.date : "")) : ""}</div>
         </div>
         ${d.unread ? '<div class="dot"></div>' : ""}
-        <div class="chevron">▾</div>
-      </div>
+        <div class="chevron" aria-hidden="true">▾</div>
+      </summary>
       <div class="msgs">${d.messages.map(m => `
-        <div class="d-msg"><div class="who">${m.author}${m.date ? " · " + m.date : ""}</div>${m.content}</div>`).join("")}
+        <div class="d-msg"><div class="who">${escapeText(m.author + (m.date ? " · " + m.date : ""))}</div><div class="msg-body">${escapeText(m.content || "Aucun texte dans ce message.")}</div></div>`).join("") || '<div class="d-msg">Contenu indisponible. Réessaie après la prochaine synchronisation.</div>'}
       </div>`;
-    el.addEventListener("click", () => el.classList.toggle("open"));
     box.appendChild(el);
   });
 }
@@ -217,8 +217,8 @@ async function loadAccueil() {
       <div class="pill" style="background:linear-gradient(160deg, ${subjColor(next.subject)}e6, ${subjColor(next.subject)}99)">${next.start}<small>${next.end}</small></div>
       <div class="l-info">
         <div class="l-meta" style="text-transform:uppercase;font-size:11px;letter-spacing:.06em">Prochain cours · ${dayLabel}</div>
-        <div class="l-subject" style="font-size:19px">${next.subject}</div>
-        <div class="l-meta">${[next.teacher, next.room].filter(Boolean).join(" · ")}</div>
+        <div class="l-subject" style="font-size:19px">${escapeText(next.subject)}</div>
+        <div class="l-meta">${escapeText([next.teacher, next.room].filter(Boolean).join(" · "))}</div>
       </div>`;
     el.addEventListener("click", () => switchTab("today"));
     box.appendChild(el);
@@ -234,8 +234,8 @@ async function loadAccueil() {
     el.className = "card glass pressable row hw";
     el.innerHTML = `
       <div class="l-info">
-        <div class="l-subject" style="color:${subjColor(h.subject)}">${h.subject}</div>
-        <div class="hw-desc">${h.description.slice(0, 90)}${h.description.length > 90 ? "…" : ""}</div>
+        <div class="l-subject" style="color:${subjColor(h.subject)}">${escapeText(h.subject)}</div>
+        <div class="hw-desc">${escapeText(h.description.slice(0, 90))}${h.description.length > 90 ? "…" : ""}</div>
         <div class="l-meta">pour le ${fmtDay(h.due)}</div>
       </div>`;
     el.addEventListener("click", () => switchTab("hw"));
@@ -248,17 +248,29 @@ async function loadAccueil() {
   const evBox = $("#acc-evals");
   evBox.innerHTML = "";
   if (!evals.length) evBox.innerHTML = '<div class="empty" style="padding:16px">Aucune éval cette semaine 🎉</div>';
-  evals.forEach(l => {
+  const fmtShort = iso => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" });
+  let evTarget = evBox;
+  let extra = null;
+  evals.forEach((l, i) => {
+    if (i === 4) {
+      extra = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = `Voir les ${evals.length - i} autres`;
+      extra.className = "eval-extra";
+      extra.append(summary);
+      evBox.append(extra);
+      evTarget = extra;
+    }
     const el = document.createElement("div");
-    el.className = "card glass pressable row";
+    el.className = "card glass eval-mini";
     el.innerHTML = `
-      <div class="pill" style="background:linear-gradient(160deg,#ff9f0ae6,#ff9f0a99)">${l.start}<small>${l.end}</small></div>
+      <div class="ev-day">${fmtShort(l.day)}</div>
       <div class="l-info">
-        <div class="l-subject">Évaluation${l.teacher ? " · " + l.teacher : ""}</div>
-        <div class="l-meta">${fmtDay(l.day)}</div>
+        <div class="l-subject">${escapeText(l.subject)}</div>
+        <div class="l-meta">${l.start}–${l.end}${l.room ? " · " + escapeText(l.room) : ""}</div>
       </div>
       <span class="badge-eval">ÉVAL</span>`;
-    evBox.appendChild(el);
+    evTarget.appendChild(el);
   });
 
   const unread = discj.discussions.filter(d => d.unread);
@@ -269,7 +281,7 @@ async function loadAccueil() {
   unread.slice(0, 3).forEach(d => {
     const el = document.createElement("div");
     el.className = "card glass pressable row";
-    el.innerHTML = `<div class="dot"></div><div class="l-info"><div class="l-subject">${d.subject}</div><div class="l-meta">${d.author || ""}</div></div>`;
+    el.innerHTML = `<div class="dot"></div><div class="l-info"><div class="l-subject">${escapeText(d.subject)}</div><div class="l-meta">${escapeText(d.author || "")}</div></div>`;
     el.addEventListener("click", () => switchTab("disc"));
     unBox.appendChild(el);
   });
@@ -323,11 +335,7 @@ addEventListener("touchend", async e => {
   if (touchStartY === null) return;
   const dy = e.changedTouches[0].clientY - touchStartY;
   touchStartY = null;
-  if (dy > 90 && scrollY === 0) {
-    $("#sync").textContent = "Actualisation…";
-    await api("/api/refresh", { method: "POST" }).catch(() => {});
-    await boot();
-  }
+  if (dy > 90 && scrollY === 0) refreshScreen();
 }, { passive: true });
 
 /* ---------- Greeting & boot ---------- */
@@ -367,4 +375,27 @@ async function boot() {
   }
 }
 boot();
+
+/* ---------- Manual refresh ---------- */
+const refBtn = $("#refresh");
+async function refreshScreen() {
+  if (refBtn.disabled) return;
+  refBtn.disabled = true;
+  refBtn.classList.add("spin");
+  $("#sync").textContent = "Actualisation…";
+  try {
+    const r = await api("/api/refresh", { method: "POST" });
+    if (!r.ok) throw new Error("sync unavailable");
+    const d = +($("#edt-seg .on")?.dataset.d || 0);
+    await Promise.all([loadAccueil(), loadEDT(d), loadHW(), loadDisc()]);
+    const dt = new Date(r.fetched_at + "Z");
+    $("#sync").textContent = "Dernière synchro : " + dt.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
+  } catch { $("#sync").textContent = "Synchro Pronote indisponible pour le moment"; }
+  finally {
+    refBtn.disabled = false;
+    refBtn.classList.remove("spin");
+  }
+}
+refBtn.addEventListener("click", refreshScreen);
+
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

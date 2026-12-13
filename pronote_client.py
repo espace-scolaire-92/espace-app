@@ -18,7 +18,9 @@ CREDS_PATH = os.environ.get("CREDS_PATH", "pronote_credentials.json")
 _lock = threading.Lock()
 _client = None
 _cache = {"ts": 0.0, "data": None}
-CACHE_TTL = 55 * 60  # refresh at most hourly
+CACHE_TTL = 3600
+_refresh_lock = threading.RLock()
+_last_sync_attempt = None
 
 
 def _load_creds_local():
@@ -126,7 +128,8 @@ def get_client():
             _client = _login()
         else:
             try:
-                _client.session_check()
+                if _client.session_check():
+                    _save_creds(_client.export_credentials())
             except Exception:
                 _client = _login()
         return _client
@@ -156,11 +159,21 @@ def _lesson_json(l):
 
 
 def fetch_all():
-    """Fetch everything we need. Cached for CACHE_TTL to keep polling gentle."""
+    """Share one upstream sync between scheduled, manual, and page loads."""
+    global _last_sync_attempt
+    with _refresh_lock:
+        now = time.monotonic()
+        if _last_sync_attempt is not None and now - _last_sync_attempt < CACHE_TTL:
+            if _cache["data"]:
+                return _cache["data"]
+            raise RuntimeError("Pronote sync temporarily unavailable")
+        _last_sync_attempt = now
+        return _fetch_all()
+
+
+def _fetch_all():
     global _cache
     now = time.time()
-    if _cache["data"] and now - _cache["ts"] < CACHE_TTL:
-        return _cache["data"]
     try:
         client = get_client()
     except Exception as e:
@@ -168,6 +181,7 @@ def fetch_all():
         if _cache["data"]:
             stale = dict(_cache["data"])
             stale["stale"] = True
+            _cache["data"] = stale
             return stale
         raise
     today = datetime.date.today()
@@ -220,21 +234,26 @@ def fetch_all():
     # Discussions (read-only in v1)
     discs = []
     try:
-        for d in client.discussions():
+        for d in list(client.discussions())[:15]:
             item = {
                 "subject": getattr(d, "subject", "") or "(sans objet)",
                 "unread": bool(getattr(d, "unread", False)),
                 "messages": [],
             }
             try:
-                for m in list(d.messages())[-6:]:
+                # `messages` is a property (makes a request per access)
+                msgs = d.messages
+                for m in msgs:
+                    created = getattr(m, "created", None) or getattr(m, "date", None)
+                    author = getattr(m, "author", None) or "Moi"
                     item["messages"].append({
-                        "author": getattr(m, "author", "") or "",
-                        "date": m.date.strftime("%d/%m %H:%M") if getattr(m, "date", None) else "",
+                        "author": author,
+                        "date": created.strftime("%d/%m %H:%M") if created else "",
                         "content": _strip_html(getattr(m, "content", "") or ""),
                     })
-            except Exception:
-                pass
+            except Exception as e:
+                item["messages_unavailable"] = True
+                print("discussion messages fetch error:", type(e).__name__)
             try:
                 item["author"] = item["messages"][-1]["author"] if item["messages"] else ""
             except Exception:
@@ -298,21 +317,22 @@ _restore_snapshot()
 
 
 def force_refresh():
-    global _cache
-    with _lock:
-        _cache = {"ts": 0.0, "data": None}
     return fetch_all()
 
 
 def set_homework_done(hw_id, done):
-    client = get_client()
-    today = datetime.date.today()
-    for h in client.homework(today, today + datetime.timedelta(days=14)):
-        if str(h.id) == str(hw_id):
-            h.set_done(done)
-            force_refresh()
-            return True
-    return False
+    with _refresh_lock:
+        client = get_client()
+        today = datetime.date.today()
+        for h in client.homework(today, today + datetime.timedelta(days=14)):
+            if str(h.id) == str(hw_id):
+                h.set_done(done)
+                if _cache["data"]:
+                    for item in _cache["data"]["homework"]:
+                        if str(item["id"]) == str(hw_id):
+                            item["done"] = done
+                return True
+        return False
 
 
 def _refresh_loop(interval=3600):

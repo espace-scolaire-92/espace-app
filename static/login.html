@@ -52,7 +52,7 @@ document.getElementById("f").addEventListener("submit", async e => {
   });
   if (r.ok) { location.href = "/"; }
   else {
-    document.getElementById("err").textContent = "Code incorrect, réessaie.";
+    document.getElementById("err").textContent = r.status === 429 ? "Trop de tentatives. Réessaie dans 15 minutes." : r.status === 401 ? "Code incorrect, réessaie." : "Connexion indisponible pour le moment.";
     inputs.forEach(x => x.value = "");
     inputs[0].focus();
   }

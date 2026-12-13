@@ -73,7 +73,21 @@ header {
   backdrop-filter: blur(30px) saturate(160%);
   background: linear-gradient(180deg, rgba(8,8,16,.55), rgba(8,8,16,.18));
   border-bottom: 1px solid rgba(255,255,255,.09);
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
 }
+.h-text { min-width: 0; }
+.refresh {
+  flex: none; width: 38px; height: 38px; margin-top: 18px;
+  border-radius: 50%; border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.08); color: var(--text-dim);
+  display: grid; place-items: center; cursor: pointer;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  transition: transform .5s var(--spring-soft), color .2s, background .2s;
+}
+.refresh svg { width: 17px; height: 17px; }
+.refresh:active { transform: scale(.9); color: #fff; background: rgba(255,255,255,.16); }
+.refresh.spin svg { animation: refspin 1s linear infinite; }
+@keyframes refspin { to { transform: rotate(360deg); } }
 .greeting { font-size: 13px; color: var(--text-dim); letter-spacing: .02em; }
 h1.largetitle { font-size: 30px; font-weight: 700; letter-spacing: -.02em;
   transition: font-size .35s var(--spring-soft), opacity .3s; }
@@ -125,17 +139,26 @@ main { padding: 14px 16px calc(118px + var(--safe-b)); max-width: 560px; margin:
 .hw-desc { font-size: 13px; color: var(--text-dim); margin-top: 3px; white-space: pre-line; }
 
 /* ---- Discussions ---- */
+/* Compact eval rows */
+.eval-mini { padding: 9px 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+.eval-mini .ev-day { font-size: 12px; font-weight: 700; color: var(--text-dim); min-width: 58px; text-transform: capitalize; }
+.eval-mini .l-subject { font-size: 15px; }
+.eval-mini .l-meta { font-size: 12px; }
+.eval-mini .badge-eval { margin-left: auto; }
+
 .disc { padding: 14px 16px; }
-.disc .d-top { display: flex; align-items: center; gap: 10px; }
+.disc .d-top { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+.disc .d-top::-webkit-details-marker { display: none; }
+.msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .avatar { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
   font-weight: 700; font-size: 15px; color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); flex-shrink: 0; }
 .d-msg { margin-top: 10px; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.10); font-size: 13.5px; }
 .d-msg .who { font-weight: 700; font-size: 12px; color: var(--text-dim); margin-bottom: 3px; }
 .disc .msgs { display: none; }
-.disc.open .msgs { display: block; animation: viewIn .4s var(--spring-soft); }
+.disc[open] .msgs { display: block; animation: viewIn .4s var(--spring-soft); }
 .chevron { margin-left: auto; color: var(--text-faint); transition: transform .4s var(--spring); }
-.disc.open .chevron { transform: rotate(180deg); }
+.disc[open] .chevron { transform: rotate(180deg); }
 
 /* ---- Chat ---- */
 .chat-scroll { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
@@ -203,3 +226,5 @@ main { padding: 14px 16px calc(118px + var(--safe-b)); max-width: 560px; margin:
 
 .pull-hint { text-align: center; font-size: 11px; color: var(--text-faint); padding: 6px 0 0; }
 .hidden { display: none !important; }
+
+.eval-extra > summary { color: var(--text-dim); font-size: 13px; padding: 11px 4px; cursor: pointer; }

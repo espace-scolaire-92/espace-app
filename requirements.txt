@@ -1,4 +1,4 @@
 fastapi
 uvicorn[standard]
-pronotepy
+pronotepy==2.15.7
 requests
