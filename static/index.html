@@ -24,8 +24,19 @@
 </header>
 
 <main>
+  <!-- ACCUEIL -->
+  <section class="view active" id="view-accueil">
+    <div id="acc-next"></div>
+    <div class="section-title">Devoirs à rendre <span class="count" id="acc-hw-count"></span></div>
+    <div id="acc-hw"></div>
+    <div class="section-title">Évals cette semaine</div>
+    <div id="acc-evals"></div>
+    <div class="section-title">Messages non lus <span class="count" id="acc-unread-count"></span></div>
+    <div id="acc-unread"></div>
+  </section>
+
   <!-- TODAY -->
-  <section class="view active" id="view-today">
+  <section class="view" id="view-today">
     <div class="seg glass" id="edt-seg">
       <button data-d="0" class="on">Aujourd'hui</button>
       <button data-d="1">Demain</button>
@@ -61,7 +72,11 @@
 
 <nav class="tabbar glass" id="tabbar">
   <div class="glass-indicator" id="tab-ind"></div>
-  <button class="tab on" data-view="today">
+  <button class="tab on" data-view="accueil">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8a2 2 0 0 1-2 2h-3.5v-6h-5v6H6a2 2 0 0 1-2-2v-8z"/></svg>
+    Accueil
+  </button>
+  <button class="tab" data-view="today">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="4"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
     Cours
   </button>
