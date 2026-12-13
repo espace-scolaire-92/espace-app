@@ -27,7 +27,7 @@ async def health():
 
 @app.get('/maintenance.js')
 async def maintenance_script():
-    return Response("if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', {updateViaCache:'none'}).catch(() => {});", media_type='application/javascript', headers=HEADERS)
+    return FileResponse(Path(__file__).with_name('maintenance.js'), media_type='application/javascript', headers=HEADERS)
 
 
 @app.get('/sw.js')
