@@ -198,12 +198,36 @@ function renderWeek(lessons) {
     html += `<div class="wk-col${iso === todayIso ? " today" : ""}">
       <div class="wk-head">${wd}<b>${d.getDate()}</b></div>
       <div class="wk-body" style="height:${gridH}px">`;
+    /* chevauchements -> colonnes côte à côte (clusters) */
+    const sorted = ls.slice().sort((a, b) => hm2min(a.start) - hm2min(b.start));
+    let cluster = [], clusterEnd = -1;
+    const layout = new Map();
+    const flush = () => {
+      const lanes = [];
+      cluster.forEach(l => {
+        let lane = 0;
+        while (lanes[lane] !== undefined && hm2min(l.start) < lanes[lane]) lane++;
+        lanes[lane] = hm2min(l.end);
+        layout.set(l, { lane, n: 0 });
+      });
+      cluster.forEach(l => { layout.get(l).n = lanes.length; });
+      cluster = []; clusterEnd = -1;
+    };
+    sorted.forEach(l => {
+      if (cluster.length && hm2min(l.start) >= clusterEnd) flush();
+      cluster.push(l);
+      clusterEnd = Math.max(clusterEnd, hm2min(l.end));
+    });
+    if (cluster.length) flush();
     ls.forEach(l => {
       const top = Math.max(0, (hm2min(l.start) - DAY_START) * PPM);
       const h = Math.max(20, (hm2min(l.end) - hm2min(l.start)) * PPM);
       const c = subjColor(l.subject);
+      const lay = layout.get(l) || { lane: 0, n: 1 };
+      const wPct = 100 / lay.n;
+      const leftStyle = `left:calc(${lay.lane * wPct}% + 3px);width:calc(${wPct}% - 6px);`;
       html += `<div class="wk-block${l.canceled ? " canceled" : ""}${l.is_eval ? " eval" : ""}" data-i="${lessons.indexOf(l)}"
-        style="top:${top}px;height:${h}px;--bar:${c}">
+        style="top:${top}px;height:${h}px;--bar:${c};${leftStyle}">
         <div class="wk-subject">${escapeText(l.subject)}</div>
         ${h > 34 ? `<div class="wk-meta">${escapeText(l.room || "")}</div>` : ""}
         ${h > 52 ? `<div class="wk-meta dim">${l.start} – ${l.end}</div>` : ""}
@@ -227,8 +251,9 @@ async function loadEDT() {
   $("#edt-day").hidden = !isDay;
   $("#edt-week").hidden = isDay;
   $("#edt-mode").textContent = isDay ? "Semaine" : "Jour";
+  const cap = str => str.charAt(0).toUpperCase() + str.slice(1);
   $("#edt-daylabel").textContent = isDay
-    ? edtState.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })
+    ? cap(edtState.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }))
     : "Semaine du " + mondayOf(edtState.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
   if (isDay) renderDay(lessons); else renderWeek(lessons);
   updateLivePill(lessons);
