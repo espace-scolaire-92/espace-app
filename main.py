@@ -171,6 +171,11 @@ async def api_info(request: Request):
     return {"infos": _data(request).get("infos", [])}
 
 
+@app.get("/api/viesco")
+async def api_viesco(request: Request):
+    return _data(request).get("viesco", {"absences": [], "delays": [], "punishments": []})
+
+
 @app.get("/api/grades")
 async def api_grades(request: Request):
     return {"grades": _data(request)["grades"]}

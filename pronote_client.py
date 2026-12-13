@@ -263,6 +263,39 @@ def _fetch_all():
         print("discussions fetch error:", e)
     data["discussions"] = discs[:15]
 
+    # Vie scolaire: absences, retards, sanctions (read-only)
+    viesco = {"absences": [], "delays": [], "punishments": []}
+    try:
+        period = client.current_period
+        for a in period.absences():
+            viesco["absences"].append({
+                "from": a.from_date.strftime("%d/%m %H:%M") if getattr(a, "from_date", None) else "",
+                "to": a.to_date.strftime("%H:%M") if getattr(a, "to_date", None) else "",
+                "hours": getattr(a, "hours", "") or "",
+                "justified": bool(getattr(a, "justified", False)),
+                "reasons": ", ".join(getattr(a, "reasons", []) or []),
+            })
+        for d in period.delays():
+            viesco["delays"].append({
+                "date": d.date.strftime("%d/%m") if getattr(d, "date", None) else "",
+                "minutes": getattr(d, "minutes", "") or "",
+                "justified": bool(getattr(d, "justified", False)),
+                "reason": getattr(d, "justification", "") or "",
+            })
+        for pu in period.punishments():
+            given = getattr(pu, "given", None)
+            viesco["punishments"].append({
+                "date": given.strftime("%d/%m") if given else "",
+                "nature": getattr(pu, "nature", "") or "",
+                "reasons": ", ".join(getattr(pu, "reasons", []) or []),
+                "giver": getattr(pu, "giver", "") or "",
+                "duration": str(getattr(pu, "duration", "") or ""),
+                "exclusion": bool(getattr(pu, "exclusion", False)),
+            })
+    except Exception as e:
+        print("viesco fetch error:", e)
+    data["viesco"] = viesco
+
     # Informations et sondages (read-only in v1)
     infos = []
     try:

@@ -2,7 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { accueil: "Accueil", today: "Emploi du temps", hw: "Devoirs", disc: "Communication", chat: "Assistant" };
+const TITLES = { accueil: "Accueil", today: "Emploi du temps", hw: "Devoirs", viesco: "Vie scolaire", disc: "Communication", chat: "Assistant" };
 const COLORS = ["#5e5ce6", "#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2", "#64d2ff", "#ffd60a", "#ff6482", "#6ac4dc", "#98989d"];
 function subjColor(name) {
   let h = 0;
@@ -41,7 +41,7 @@ addEventListener("scroll", () => {
 
 /* ---------- Tabs ---------- */
 const tabs = $$(".tab");
-const views = { accueil: $("#view-accueil"), today: $("#view-today"), hw: $("#view-hw"), disc: $("#view-disc"), chat: $("#view-chat") };
+const views = { accueil: $("#view-accueil"), today: $("#view-today"), hw: $("#view-hw"), viesco: $("#view-viesco"), disc: $("#view-disc"), chat: $("#view-chat") };
 function moveIndicator(btn) {
   const ind = $("#tab-ind");
   ind.style.left = btn.offsetLeft + "px";
@@ -234,13 +234,16 @@ function switchTab(name) {
 }
 
 async function loadAccueil() {
-  const [edt, hwj, discj] = await Promise.all([
-    api("/api/edt"), api("/api/homework"), api("/api/discussions")
+  const [edt, hwj, discj, infoj] = await Promise.all([
+    api("/api/edt"), api("/api/homework"), api("/api/discussions"), api("/api/info")
   ]);
   const now = new Date();
   const todayIso = now.toLocaleDateString("sv");
   const nowHM = now.toTimeString().slice(0, 5);
+  const week = [];
+  for (let i = 0; i < 7; i++) week.push(new Date(Date.now() + i * 864e5).toLocaleDateString("sv"));
 
+  /* Hero : prochain cours */
   const upcoming = edt.lessons.filter(l => !l.canceled && (l.day > todayIso || (l.day === todayIso && l.end > nowHM)));
   const next = upcoming[0];
   const box = $("#acc-next");
@@ -249,79 +252,103 @@ async function loadAccueil() {
     const dayLabel = next.day === todayIso ? "aujourd'hui" :
       next.day === new Date(Date.now() + 864e5).toLocaleDateString("sv") ? "demain" : fmtDay(next.day);
     const el = document.createElement("div");
-    el.className = "card glass pressable row";
-    el.style.padding = "18px 16px";
+    el.className = "card glass pressable row hero";
     el.innerHTML = `
       <div class="pill" style="background:linear-gradient(160deg, ${subjColor(next.subject)}e6, ${subjColor(next.subject)}99)">${next.start}<small>${next.end}</small></div>
       <div class="l-info">
         <div class="l-meta" style="text-transform:uppercase;font-size:11px;letter-spacing:.06em">Prochain cours · ${dayLabel}</div>
-        <div class="l-subject" style="font-size:19px">${escapeText(next.subject)}</div>
+        <div class="l-subject" style="font-size:20px">${escapeText(next.subject)}</div>
         <div class="l-meta">${escapeText([next.teacher, next.room].filter(Boolean).join(" · "))}</div>
       </div>`;
     el.addEventListener("click", () => switchTab("today"));
     box.appendChild(el);
   }
 
+  /* Tuiles résumé */
   const open = hwj.homework.filter(h => !h.done);
-  $("#acc-hw-count").textContent = open.length || "";
-  const hwBox = $("#acc-hw");
-  hwBox.innerHTML = "";
-  if (!open.length) hwBox.innerHTML = '<div class="empty" style="padding:16px">Rien à rendre, bien joué ✅</div>';
-  open.slice(0, 3).forEach(h => {
-    const el = document.createElement("div");
-    el.className = "card glass pressable row hw";
-    el.innerHTML = `
-      <div class="l-info">
-        <div class="l-subject" style="color:${subjColor(h.subject)}">${escapeText(h.subject)}</div>
-        <div class="hw-desc">${escapeText(h.description.slice(0, 90))}${h.description.length > 90 ? "…" : ""}</div>
-        <div class="l-meta">pour le ${fmtDay(h.due)}</div>
-      </div>`;
-    el.addEventListener("click", () => switchTab("hw"));
-    hwBox.appendChild(el);
-  });
-
-  const week = [];
-  for (let i = 0; i < 7; i++) week.push(new Date(Date.now() + i * 864e5).toLocaleDateString("sv"));
   const evals = edt.lessons.filter(l => l.is_eval && !l.canceled && week.includes(l.day));
-  const evBox = $("#acc-evals");
-  evBox.innerHTML = "";
-  if (!evals.length) evBox.innerHTML = '<div class="empty" style="padding:16px">Aucune éval cette semaine 🎉</div>';
-  const fmtShort = iso => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" });
-  let evTarget = evBox;
-  let extra = null;
-  evals.forEach((l, i) => {
-    if (i === 4) {
-      extra = document.createElement("details");
-      const summary = document.createElement("summary");
-      summary.textContent = `Voir les ${evals.length - i} autres`;
-      extra.className = "eval-extra";
-      extra.append(summary);
-      evBox.append(extra);
-      evTarget = extra;
-    }
+  const unread = discj.discussions.filter(d => d.unread);
+  const infos = (infoj.infos || []).filter(i => !i.read);
+  const tiles = [
+    { n: open.length, l: "devoir" + (open.length > 1 ? "s" : ""), tab: "hw", icon: "✏️" },
+    { n: evals.length, l: "éval" + (evals.length > 1 ? "s" : "") + " sem.", tab: "today", icon: "📝" },
+    { n: unread.length, l: "message" + (unread.length > 1 ? "s" : ""), tab: "disc", icon: "💬" },
+    { n: infos.length, l: "info" + (infos.length > 1 ? "s" : "") + " non lue" + (infos.length > 1 ? "s" : ""), tab: "disc", icon: "📰" },
+  ];
+  const tg = $("#acc-tiles");
+  tg.innerHTML = "";
+  tiles.forEach(t => {
     const el = document.createElement("div");
-    el.className = "card glass eval-mini";
-    el.innerHTML = `
-      <div class="ev-day">${fmtShort(l.day)}</div>
-      <div class="l-info">
-        <div class="l-subject">${escapeText(l.subject)}</div>
-        <div class="l-meta">${l.start}–${l.end}${l.room ? " · " + escapeText(l.room) : ""}</div>
-      </div>
-      <span class="badge-eval">ÉVAL</span>`;
-    evTarget.appendChild(el);
+    el.className = "card glass pressable tile";
+    el.innerHTML = `<div class="t-icon">${t.icon}</div><div class="t-n">${t.n || "0"}</div><div class="t-l">${t.l}</div>`;
+    el.addEventListener("click", () => switchTab(t.tab));
+    tg.appendChild(el);
   });
 
-  const unread = discj.discussions.filter(d => d.unread);
-  $("#acc-unread-count").textContent = unread.length || "";
-  const unBox = $("#acc-unread");
-  unBox.innerHTML = "";
-  if (!unread.length) unBox.innerHTML = '<div class="empty" style="padding:16px">Aucun message non lu</div>';
-  unread.slice(0, 3).forEach(d => {
+  /* À préparer : la prochaine échéance seulement */
+  const soonBox = $("#acc-soon");
+  soonBox.innerHTML = "";
+  const nextHw = open.slice().sort((a, b) => a.due.localeCompare(b.due))[0];
+  const nextEval = evals.slice().sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start))[0];
+  const rows = [];
+  if (nextEval) rows.push({ tag: "ÉVAL", color: "#ff9f0a", txt: `${escapeText(nextEval.subject)} — ${fmtDay(nextEval.day)} à ${nextEval.start}`, tab: "today" });
+  if (nextHw) rows.push({ tag: "DEVOIR", color: "#30d158", txt: `${escapeText(nextHw.subject)} — pour ${fmtDay(nextHw.due)}`, tab: "hw" });
+  if (!rows.length) soonBox.innerHTML = '<div class="empty" style="padding:16px">Rien à préparer, bien joué ✅</div>';
+  rows.forEach(r => {
     const el = document.createElement("div");
     el.className = "card glass pressable row";
-    el.innerHTML = `<div class="dot"></div><div class="l-info"><div class="l-subject">${escapeText(d.subject)}</div><div class="l-meta">${escapeText(d.author || "")}</div></div>`;
-    el.addEventListener("click", () => switchTab("disc"));
-    unBox.appendChild(el);
+    el.style.padding = "12px 14px";
+    el.innerHTML = `<span class="badge-eval" style="background:${r.color}22;color:${r.color};border-color:${r.color}55">${r.tag}</span>
+      <div class="l-info"><div class="l-subject" style="font-size:14.5px;font-weight:600">${r.txt}</div></div>`;
+    el.addEventListener("click", () => switchTab(r.tab));
+    soonBox.appendChild(el);
+  });
+}
+
+/* ---------- Vie scolaire ---------- */
+async function loadVieSco() {
+  const box = $("#viesco-list");
+  box.innerHTML = '<div class="empty">Chargement…</div>';
+  let v;
+  try { v = await api("/api/viesco"); } catch { box.innerHTML = '<div class="empty">Données indisponibles</div>'; return; }
+  box.innerHTML = "";
+  const chip = ok => ok ? '<span class="vs-chip ok">Justifié</span>' : '<span class="vs-chip ko">Non justifié</span>';
+  const groups = [
+    { title: "Absences", items: v.absences || [], icon: "🚫",
+      line: a => `Le ${escapeText(a.from)}${a.to ? " → " + escapeText(a.to) : ""}${a.hours ? " · " + escapeText(a.hours) : ""}`,
+      meta: a => escapeText(a.reasons || "") , chipOf: a => chip(a.justified) },
+    { title: "Retards", items: v.delays || [], icon: "⏰",
+      line: d => `Le ${escapeText(d.date)}${d.minutes ? " · " + escapeText(d.minutes) : ""}`,
+      meta: d => escapeText(d.reason || ""), chipOf: d => chip(d.justified) },
+    { title: "Sanctions", items: v.punishments || [], icon: "⚠️",
+      line: pu => `${escapeText(pu.nature || "Sanction")} · le ${escapeText(pu.date)}`,
+      meta: pu => escapeText([pu.reasons, pu.giver].filter(Boolean).join(" — ")), chipOf: () => "" },
+  ];
+  let any = false;
+  groups.forEach(g => {
+    const h = document.createElement("div");
+    h.className = "section-title";
+    h.innerHTML = `${g.icon} ${g.title} <span class="count">${g.items.length || ""}</span>`;
+    box.appendChild(h);
+    if (!g.items.length) {
+      const e = document.createElement("div");
+      e.className = "empty";
+      e.style.padding = "12px";
+      e.textContent = "Aucune";
+      box.appendChild(e);
+      return;
+    }
+    any = true;
+    g.items.forEach(it => {
+      const el = document.createElement("div");
+      el.className = "card glass row";
+      el.style.padding = "12px 14px";
+      el.innerHTML = `<div class="l-info">
+          <div class="l-subject" style="font-size:14.5px">${g.line(it)}</div>
+          ${g.meta(it) ? `<div class="l-meta">${g.meta(it)}</div>` : ""}
+        </div>${g.chipOf(it)}`;
+      box.appendChild(el);
+    });
   });
 }
 
@@ -403,6 +430,7 @@ async function boot() {
   loadHW();
   loadInfo();
   loadDisc();
+  loadVieSco();
   loadAccueil();
   if (qp.get("tab") && views[qp.get("tab")]) {
     tabs.forEach(x => x.classList.toggle("on", x.dataset.view === qp.get("tab")));
@@ -426,7 +454,7 @@ async function refreshScreen() {
     const r = await api("/api/refresh", { method: "POST" });
     if (!r.ok) throw new Error("sync unavailable");
     const d = +($("#edt-seg .on")?.dataset.d || 0);
-    await Promise.all([loadAccueil(), loadEDT(d), loadHW(), loadInfo(), loadDisc()]);
+    await Promise.all([loadAccueil(), loadEDT(d), loadHW(), loadInfo(), loadDisc(), loadVieSco()]);
     const dt = new Date(r.fetched_at + "Z");
     $("#sync").textContent = "Dernière synchro : " + dt.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" });
   } catch { $("#sync").textContent = "Synchro Pronote indisponible pour le moment"; }

@@ -173,9 +173,9 @@ main { padding: 14px 16px calc(118px + var(--safe-b)); max-width: 560px; margin:
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 10px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
 .chip { flex-shrink: 0; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 20px; color: var(--text); }
-.chatbar { position: fixed; left: 0; right: 0; bottom: calc(76px + var(--safe-b)); z-index: 30; padding: 0 16px; max-width: 560px; margin: 0 auto; display: none; }
+.chatbar { position: fixed; left: 0; right: 0; bottom: calc(94px + var(--safe-b)); z-index: 30; padding: 0 16px; max-width: 560px; margin: 0 auto; display: none; }
 .chatbar.show { display: block; }
-.chatbar .glass { display: flex; gap: 8px; padding: 8px 8px 8px 16px; border-radius: 26px; align-items: center; }
+.chatbar .glass { display: flex; gap: 8px; padding: 8px 8px 8px 16px; border-radius: 26px; align-items: center; box-shadow: 0 8px 28px rgba(0,0,0,.4); }
 .chatbar input { flex: 1; background: transparent; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 15px; }
 .chatbar input::placeholder { color: var(--text-faint); }
 .send { width: 40px; height: 40px; border-radius: 50%; border: 0; background: linear-gradient(135deg, #1a7bf5, #0a5cff); color: #fff; font-size: 17px; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(10,92,255,.4), inset 0 1px 0 rgba(255,255,255,.35); transition: transform .35s var(--spring); }
@@ -196,11 +196,11 @@ main { padding: 14px 16px calc(118px + var(--safe-b)); max-width: 560px; margin:
   z-index: 0;
 }
 .tab { flex: 1; position: relative; z-index: 1; border: 0; background: transparent; color: var(--text-dim);
-  font: inherit; font-size: 10.5px; font-weight: 600; padding: 8px 0 7px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  font: inherit; font-size: 9px; font-weight: 600; letter-spacing: -.01em; padding: 8px 0 7px; white-space: nowrap; display: flex; flex-direction: column; align-items: center; gap: 3px;
   transition: color .25s, transform .4s var(--spring); }
 .tab:active { transform: scale(.92); }
 .tab.on { color: #fff; }
-.tab svg { width: 23px; height: 23px; }
+.tab svg { width: 21px; height: 21px; }
 
 /* ---- Login ---- */
 .login-wrap { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
@@ -235,3 +235,16 @@ main { padding: 14px 16px calc(118px + var(--safe-b)); max-width: 560px; margin:
 .badge-survey { background: rgba(191,90,242,.18); color: #da9fff; border-color: rgba(191,90,242,.4); }
 .info .msgs { margin-top: 4px; }
 .info .msg-body { font-size: 13.5px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- Accueil épuré ---- */
+.hero { padding: 18px 16px; }
+.tile-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+.tile { padding: 13px 4px 11px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.tile .t-icon { font-size: 17px; line-height: 1; }
+.tile .t-n { font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
+.tile .t-l { font-size: 9.5px; color: var(--text-dim); font-weight: 600; }
+
+/* ---- Vie scolaire ---- */
+.vs-chip { flex-shrink: 0; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 8px; }
+.vs-chip.ok { background: rgba(48,209,88,.15); color: #6ee7a0; border: 1px solid rgba(48,209,88,.35); }
+.vs-chip.ko { background: rgba(255,69,58,.15); color: #ff8a80; border: 1px solid rgba(255,69,58,.35); }

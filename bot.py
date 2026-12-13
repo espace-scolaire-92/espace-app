@@ -116,6 +116,22 @@ def _fallback(message, data):
         if day is not None:
             return f"Tes cours {label} :\n" + day_lessons(day)
         return "Tes cours de demain :\n" + day_lessons(today + datetime.timedelta(days=1))
+    if "retard" in m or "absence" in m or "sanction" in m or "vie scolaire" in m or "exclu" in m:
+        v = data.get("viesco", {})
+        out = []
+        if "absence" in m or "vie scolaire" in m:
+            items = v.get("absences", [])
+            out.append("Absences : " + ("aucune" if not items else ""))
+            out += [f"- le {a['from']}{' (justifiée)' if a['justified'] else ' (non justifiée)'}" for a in items[:6]]
+        if "retard" in m or "vie scolaire" in m:
+            items = v.get("delays", [])
+            out.append("Retards : " + ("aucun" if not items else ""))
+            out += [f"- le {d['date']} · {d['minutes']}" for d in items[:6]]
+        if "sanction" in m or "exclu" in m or "vie scolaire" in m:
+            items = v.get("punishments", [])
+            out.append("Sanctions : " + ("aucune" if not items else ""))
+            out += [f"- {pu['nature'] or 'sanction'} le {pu['date']}" for pu in items[:6]]
+        return "\n".join(out)
     if "devoir" in m:
         hw = [h for h in data.get("homework", []) if not h["done"]]
         if not hw:
