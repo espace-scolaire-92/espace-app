@@ -267,7 +267,7 @@ def _fetch_all():
     viesco = {"absences": [], "delays": [], "punishments": []}
     try:
         period = client.current_period
-        for a in period.absences():
+        for a in period.absences:
             viesco["absences"].append({
                 "from": a.from_date.strftime("%d/%m %H:%M") if getattr(a, "from_date", None) else "",
                 "to": a.to_date.strftime("%H:%M") if getattr(a, "to_date", None) else "",
@@ -275,14 +275,14 @@ def _fetch_all():
                 "justified": bool(getattr(a, "justified", False)),
                 "reasons": ", ".join(getattr(a, "reasons", []) or []),
             })
-        for d in period.delays():
+        for d in period.delays:
             viesco["delays"].append({
                 "date": d.date.strftime("%d/%m") if getattr(d, "date", None) else "",
                 "minutes": getattr(d, "minutes", "") or "",
                 "justified": bool(getattr(d, "justified", False)),
                 "reason": getattr(d, "justification", "") or "",
             })
-        for pu in period.punishments():
+        for pu in period.punishments:
             given = getattr(pu, "given", None)
             viesco["punishments"].append({
                 "date": given.strftime("%d/%m") if given else "",
