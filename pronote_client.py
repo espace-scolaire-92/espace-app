@@ -1,0 +1,302 @@
+"""Pronote client wrapper: login, token-chain persistence, caching, refresh."""
+import datetime
+import html
+import json
+import os
+import re
+import threading
+import time
+
+import pronotepy
+import requests
+
+CREDS_FILE = os.environ.get("CREDS_FILE", "/tmp/pronote_credentials.json")
+GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
+CREDS_REPO = os.environ.get("CREDS_REPO", "")  # "owner/repo"
+CREDS_PATH = os.environ.get("CREDS_PATH", "pronote_credentials.json")
+
+_lock = threading.Lock()
+_client = None
+_cache = {"ts": 0.0, "data": None}
+CACHE_TTL = 55 * 60  # refresh at most hourly
+
+
+def _load_creds_local():
+    if os.path.exists(CREDS_FILE):
+        with open(CREDS_FILE) as f:
+            return json.load(f)
+    return None
+
+
+def _load_creds_github():
+    if not (GITHUB_TOKEN and CREDS_REPO):
+        return None
+    try:
+        r = requests.get(
+            f"https://api.github.com/repos/{CREDS_REPO}/contents/{CREDS_PATH}",
+            headers={"Authorization": f"Bearer {GITHUB_TOKEN}",
+                     "Accept": "application/vnd.github+json"},
+            timeout=15)
+        if r.ok:
+            import base64
+            return json.loads(base64.b64decode(r.json()["content"]))
+    except Exception as e:
+        print("github creds load failed:", e)
+    return None
+
+
+def _save_creds(creds):
+    try:
+        with open(CREDS_FILE, "w") as f:
+            json.dump(creds, f)
+    except Exception as e:
+        print("local creds save failed:", e)
+    if GITHUB_TOKEN and CREDS_REPO:
+        try:
+            import base64
+            headers = {"Authorization": f"Bearer {GITHUB_TOKEN}",
+                       "Accept": "application/vnd.github+json"}
+            url = f"https://api.github.com/repos/{CREDS_REPO}/contents/{CREDS_PATH}"
+            sha = None
+            r = requests.get(url, headers=headers, timeout=15)
+            if r.ok:
+                sha = r.json().get("sha")
+            body = {
+                "message": "rotate pronote credentials",
+                "content": base64.b64encode(json.dumps(creds).encode()).decode(),
+            }
+            if sha:
+                body["sha"] = sha
+            requests.put(url, headers=headers, json=body, timeout=15)
+        except Exception as e:
+            print("github creds save failed:", e)
+
+
+_backoff_until = 0.0
+
+
+def _login():
+    """Login and persist the rotated credentials (token chain discipline).
+    Backs off after failures so a suspended IP is never hammered."""
+    global _backoff_until
+    wait = _backoff_until - time.time()
+    if wait > 0:
+        raise RuntimeError(f"pronote login backoff, retry in {int(wait)}s")
+    creds = _load_creds_local() or _load_creds_github()
+    if not creds:
+        raise RuntimeError("no credentials available")
+    try:
+        client = pronotepy.Client.token_login(**creds)
+        if not client.logged_in:
+            raise RuntimeError("pronote login failed")
+    except Exception:
+        _backoff_until = time.time() + 600  # 10 min cooldown after a failed login
+        raise
+    _backoff_until = 0.0
+    _save_creds(client.export_credentials())
+    return client
+
+
+def get_client():
+    global _client
+    with _lock:
+        if _client is None:
+            _client = _login()
+        else:
+            try:
+                _client.session_check()
+            except Exception:
+                _client = _login()
+        return _client
+
+
+def _strip_html(s):
+    if not s:
+        return ""
+    s = re.sub(r"<br\s*/?>", "\n", s)
+    s = re.sub(r"</(p|div|li)>", "\n", s)
+    s = re.sub(r"<[^>]+>", "", s)
+    return html.unescape(s).strip()
+
+
+def _lesson_json(l):
+    return {
+        "start": l.start.strftime("%H:%M"),
+        "end": l.end.strftime("%H:%M"),
+        "day": l.start.strftime("%Y-%m-%d"),
+        "subject": l.subject.name if l.subject else "Cours",
+        "teacher": l.teacher_name or "",
+        "room": getattr(l, "classroom", "") or "",
+        "canceled": bool(l.canceled),
+        "status": getattr(l, "status", "") or "",
+        "is_eval": bool(l.subject and "valuation" in l.subject.name.lower()),
+    }
+
+
+def fetch_all():
+    """Fetch everything we need. Cached for CACHE_TTL to keep polling gentle."""
+    global _cache
+    now = time.time()
+    if _cache["data"] and now - _cache["ts"] < CACHE_TTL:
+        return _cache["data"]
+    try:
+        client = get_client()
+    except Exception as e:
+        print("pronote unavailable:", e)
+        if _cache["data"]:
+            stale = dict(_cache["data"])
+            stale["stale"] = True
+            return stale
+        raise
+    today = datetime.date.today()
+    monday = today - datetime.timedelta(days=today.weekday())
+    week_end = monday + datetime.timedelta(days=6)
+
+    data = {"fetched_at": datetime.datetime.now().isoformat(timespec="seconds")}
+
+    # Lessons: this week + next week (week-range fetch; single-day ranges are unreliable)
+    lessons = []
+    for d0, d1 in ((monday, week_end), (monday + datetime.timedelta(days=7),
+                                        week_end + datetime.timedelta(days=7))):
+        try:
+            lessons += client.lessons(d0, d1)
+        except Exception as e:
+            print("lessons fetch error:", e)
+    seen = set()
+    lessons_json = []
+    for l in sorted(lessons, key=lambda x: x.start):
+        key = (l.start, l.end, l.subject.name if l.subject else "", bool(l.canceled))
+        if key in seen:
+            continue
+        seen.add(key)
+        lessons_json.append(_lesson_json(l))
+    data["lessons"] = lessons_json
+
+    # Homework: today -> +14 days
+    hw = []
+    try:
+        hw = client.homework(today, today + datetime.timedelta(days=14))
+    except Exception as e:
+        print("homework fetch error:", e)
+    data["homework"] = [
+        {
+            "id": str(h.id),
+            "subject": h.subject.name if h.subject else "?",
+            "description": _strip_html(h.description),
+            "due": h.date.strftime("%Y-%m-%d"),
+            "done": bool(h.done),
+        }
+        for h in sorted(hw, key=lambda x: x.date)
+    ]
+
+    # Discussions (read-only in v1)
+    discs = []
+    try:
+        for d in client.discussions():
+            item = {
+                "subject": getattr(d, "subject", "") or "(sans objet)",
+                "unread": bool(getattr(d, "unread", False)),
+                "messages": [],
+            }
+            try:
+                for m in list(d.messages())[-6:]:
+                    item["messages"].append({
+                        "author": getattr(m, "author", "") or "",
+                        "date": m.date.strftime("%d/%m %H:%M") if getattr(m, "date", None) else "",
+                        "content": _strip_html(getattr(m, "content", "") or ""),
+                    })
+            except Exception:
+                pass
+            try:
+                item["author"] = item["messages"][-1]["author"] if item["messages"] else ""
+            except Exception:
+                item["author"] = ""
+            discs.append(item)
+    except Exception as e:
+        print("discussions fetch error:", e)
+    data["discussions"] = discs[:15]
+
+    # Grades for current period (best effort)
+    grades = []
+    try:
+        for p in client.periods:
+            for g in p.grades:
+                grades.append({
+                    "subject": g.subject.name if g.subject else "?",
+                    "grade": g.grade,
+                    "out_of": g.out_of,
+                    "date": g.date.strftime("%d/%m") if g.date else "",
+                    "comment": _strip_html(getattr(g, "comment", "") or ""),
+                })
+    except Exception as e:
+        print("grades fetch error:", e)
+    data["grades"] = sorted(grades, key=lambda x: x["date"])[-40:]
+
+    # Canteen menu (best effort)
+    menus = []
+    try:
+        for m in client.menus(today, today + datetime.timedelta(days=7)):
+            menus.append({
+                "date": m.date.strftime("%Y-%m-%d"),
+                "is_lunch": bool(getattr(m, "is_lunch", True)),
+                "name": getattr(m, "name", "") or "",
+            })
+    except Exception as e:
+        print("menus fetch error:", e)
+    data["menus"] = menus
+
+    with _lock:
+        _cache = {"ts": now, "data": data}
+    try:
+        with open(os.environ.get("SNAPSHOT_FILE", "/tmp/pronote_snapshot.json"), "w") as f:
+            json.dump(data, f)
+    except Exception:
+        pass
+    return data
+
+
+def _restore_snapshot():
+    global _cache
+    try:
+        with open(os.environ.get("SNAPSHOT_FILE", "/tmp/pronote_snapshot.json")) as f:
+            data = json.load(f)
+        data["stale"] = True
+        _cache = {"ts": 0.0, "data": data}
+    except Exception:
+        pass
+
+
+_restore_snapshot()
+
+
+def force_refresh():
+    global _cache
+    with _lock:
+        _cache = {"ts": 0.0, "data": None}
+    return fetch_all()
+
+
+def set_homework_done(hw_id, done):
+    client = get_client()
+    today = datetime.date.today()
+    for h in client.homework(today, today + datetime.timedelta(days=14)):
+        if str(h.id) == str(hw_id):
+            h.set_done(done)
+            force_refresh()
+            return True
+    return False
+
+
+def _refresh_loop(interval=3600):
+    while True:
+        time.sleep(interval)
+        try:
+            force_refresh()
+            print("hourly refresh done")
+        except Exception as e:
+            print("hourly refresh failed:", e)
+
+
+def start_background():
+    t = threading.Thread(target=_refresh_loop, daemon=True)
+    t.start()

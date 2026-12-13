@@ -1,0 +1,13 @@
+{
+  "name": "Espace Joseph",
+  "short_name": "Espace",
+  "description": "Emploi du temps, devoirs, messages et assistant Pronote",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06060b",
+  "theme_color": "#06060b",
+  "icons": [
+    { "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,275 @@
+/* Espace Joseph — front logic */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+const TITLES = { today: "Emploi du temps", hw: "Devoirs", disc: "Messages", chat: "Assistant" };
+const COLORS = ["#5e5ce6", "#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2", "#64d2ff", "#ffd60a", "#ff6482", "#6ac4dc", "#98989d"];
+function subjColor(name) {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return COLORS[h % COLORS.length];
+}
+const fmtDay = iso => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+
+/* ---------- Sheen: specular highlight follows pointer ---------- */
+function bindSheen(el) {
+  el.addEventListener("pointermove", e => {
+    const r = el.getBoundingClientRect();
+    el.style.setProperty("--mx", ((e.clientX - r.left) / r.width * 100) + "%");
+    el.style.setProperty("--my", ((e.clientY - r.top) / r.height * 100) + "%");
+  }, { passive: true });
+  el.addEventListener("pointerleave", () => {
+    el.style.setProperty("--my", "-10%");
+  }, { passive: true });
+}
+new MutationObserver(() => $$(".glass").forEach(el => { if (!el._sheen) { el._sheen = 1; bindSheen(el); } }))
+  .observe(document.body, { childList: true, subtree: true });
+$$(".glass").forEach(el => { el._sheen = 1; bindSheen(el); });
+
+/* ---------- Scroll: collapse title + sheen drift on scroll ---------- */
+let lastY = 0;
+addEventListener("scroll", () => {
+  document.body.classList.toggle("scrolled", scrollY > 30);
+  const d = Math.min(100, Math.abs(scrollY - lastY));
+  lastY = scrollY;
+  document.querySelectorAll(".card").forEach(c => {
+    const r = c.getBoundingClientRect();
+    c.style.setProperty("--my", Math.max(-10, Math.min(110, (innerHeight / 2 - r.top) / r.height * 50)) + "%");
+  });
+}, { passive: true });
+
+/* ---------- Tabs ---------- */
+const tabs = $$(".tab");
+const views = { today: $("#view-today"), hw: $("#view-hw"), disc: $("#view-disc"), chat: $("#view-chat") };
+function moveIndicator(btn) {
+  const ind = $("#tab-ind");
+  ind.style.left = btn.offsetLeft + "px";
+  ind.style.width = btn.offsetWidth + "px";
+}
+tabs.forEach(t => t.addEventListener("click", () => {
+  tabs.forEach(x => x.classList.remove("on"));
+  t.classList.add("on");
+  moveIndicator(t);
+  Object.values(views).forEach(v => v.classList.remove("active"));
+  views[t.dataset.view].classList.add("active");
+  $("#title").textContent = t.dataset.view === "today" ? "Emploi du temps" : TITLES[t.dataset.view];
+  $("#chatbar").classList.toggle("show", t.dataset.view === "chat");
+  scrollTo({ top: 0, behavior: "smooth" });
+}));
+function initIndicator() { moveIndicator($(".tab.on")); }
+addEventListener("load", () => { initIndicator(); requestAnimationFrame(initIndicator); });
+addEventListener("resize", initIndicator);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(initIndicator);
+initIndicator();
+
+/* ---------- Data ---------- */
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (r.status === 401) { location.href = "/login"; throw new Error("auth"); }
+  return r.json();
+}
+
+function lessonCard(l) {
+  const c = subjColor(l.subject);
+  const el = document.createElement("div");
+  el.className = "card glass pressable row" + (l.canceled ? " canceled" : "");
+  el.innerHTML = `
+    <div class="pill" style="background:linear-gradient(160deg, ${c}e6, ${c}99)">${l.start}<small>${l.end}</small></div>
+    <div class="l-info">
+      <div class="l-subject">${l.subject}</div>
+      <div class="l-meta">${[l.teacher, l.room].filter(Boolean).join(" · ")}</div>
+    </div>
+    ${l.canceled ? '<span class="badge-cancel">ANNULÉ</span>' : ""}
+    ${l.is_eval && !l.canceled ? '<span class="badge-eval">ÉVAL</span>' : ""}`;
+  return el;
+}
+
+async function loadEDT(offset) {
+  const box = $("#lessons-list");
+  box.innerHTML = '<div class="empty">Chargement…</div>';
+  if (offset === 2) {
+    const { lessons } = await api("/api/edt");
+    if (!lessons.length) { box.innerHTML = '<div class="empty"><span class="big">🎉</span>Aucun cours trouvé</div>'; return; }
+    box.innerHTML = "";
+    let lastDay = "";
+    const todayIso = new Date().toLocaleDateString("sv");
+    lessons.forEach(l => {
+      if (l.day < todayIso) return;
+      if (l.day !== lastDay) {
+        lastDay = l.day;
+        const h = document.createElement("div");
+        h.className = "hw-date";
+        h.textContent = fmtDay(l.day);
+        box.appendChild(h);
+      }
+      box.appendChild(lessonCard(l));
+    });
+    if (!box.children.length) box.innerHTML = '<div class="empty"><span class="big">🎉</span>Aucun cours à venir</div>';
+    return;
+  }
+  const d = new Date(); d.setDate(d.getDate() + offset);
+  const { lessons } = await api("/api/edt?date=" + d.toLocaleDateString("sv"));
+  box.innerHTML = "";
+  if (!lessons.length) {
+    box.innerHTML = '<div class="empty"><span class="big">🎉</span>Pas de cours ' + (offset ? "demain" : "aujourd'hui") + "</div>";
+    return;
+  }
+  lessons.forEach(l => box.appendChild(lessonCard(l)));
+}
+
+$("#edt-seg").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  $$("#edt-seg button").forEach(x => x.classList.remove("on"));
+  b.classList.add("on");
+  loadEDT(+b.dataset.d);
+});
+
+async function loadHW() {
+  const box = $("#hw-list");
+  box.innerHTML = '<div class="empty">Chargement…</div>';
+  const { homework } = await api("/api/homework");
+  box.innerHTML = "";
+  if (!homework.length) { box.innerHTML = '<div class="empty"><span class="big">✅</span>Aucun devoir. Profite !</div>'; return; }
+  let lastDue = "";
+  homework.forEach(h => {
+    if (h.due !== lastDue) {
+      lastDue = h.due;
+      const el = document.createElement("div");
+      el.className = "hw-date";
+      el.textContent = "Pour le " + fmtDay(h.due);
+      box.appendChild(el);
+    }
+    const el = document.createElement("div");
+    el.className = "card glass pressable row hw" + (h.done ? " done" : "");
+    el.innerHTML = `
+      <div class="check ${h.done ? "done" : ""}">✓</div>
+      <div class="l-info">
+        <div class="l-subject" style="color:${subjColor(h.subject)}">${h.subject}</div>
+        <div class="hw-desc">${h.description}</div>
+      </div>`;
+    el.querySelector(".check").addEventListener("click", async ev => {
+      ev.stopPropagation();
+      const done = !el.classList.contains("done");
+      el.classList.toggle("done", done);
+      el.querySelector(".check").classList.toggle("done", done);
+      api("/api/homework/done", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: h.id, done }) }).catch(() => {});
+    });
+    box.appendChild(el);
+  });
+}
+
+async function loadDisc() {
+  const box = $("#disc-list");
+  box.innerHTML = '<div class="empty">Chargement…</div>';
+  const { discussions } = await api("/api/discussions");
+  box.innerHTML = "";
+  if (!discussions.length) { box.innerHTML = '<div class="empty"><span class="big">📭</span>Aucune discussion</div>'; return; }
+  discussions.forEach(d => {
+    const name = d.author || d.subject;
+    const initials = name.split(/\s+/).map(w => w[0] || "").join("").slice(0, 2).toUpperCase() || "?";
+    const last = d.messages[d.messages.length - 1];
+    const el = document.createElement("div");
+    el.className = "card glass pressable disc";
+    el.innerHTML = `
+      <div class="d-top">
+        <div class="avatar" style="background:linear-gradient(160deg, ${subjColor(name)}e6, ${subjColor(name)}99)">${initials}</div>
+        <div class="l-info">
+          <div class="l-subject">${d.subject}</div>
+          <div class="l-meta">${last ? last.author + (last.date ? " · " + last.date : "") : ""}</div>
+        </div>
+        ${d.unread ? '<div class="dot"></div>' : ""}
+        <div class="chevron">▾</div>
+      </div>
+      <div class="msgs">${d.messages.map(m => `
+        <div class="d-msg"><div class="who">${m.author}${m.date ? " · " + m.date : ""}</div>${m.content}</div>`).join("")}
+      </div>`;
+    el.addEventListener("click", () => el.classList.toggle("open"));
+    box.appendChild(el);
+  });
+}
+
+/* ---------- Chat ---------- */
+const history = [];
+function addBubble(text, me) {
+  const b = document.createElement("div");
+  b.className = "bubble " + (me ? "me" : "bot glass");
+  b.textContent = text;
+  $("#chat-scroll").appendChild(b);
+  views.chat.scrollIntoView(false);
+  return b;
+}
+async function sendChat(text) {
+  if (!text.trim()) return;
+  addBubble(text, true);
+  history.push({ role: "user", content: text });
+  const tp = document.createElement("div");
+  tp.className = "bubble bot glass typing";
+  tp.innerHTML = "<i></i><i></i><i></i>";
+  $("#chat-scroll").appendChild(tp);
+  try {
+    const { reply } = await api("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, history })
+    });
+    tp.remove();
+    addBubble(reply, false);
+    history.push({ role: "assistant", content: reply });
+  } catch {
+    tp.remove();
+    addBubble("Oups, erreur de connexion. Réessaie.", false);
+  }
+}
+$("#chat-send").addEventListener("click", () => { const i = $("#chat-input"); sendChat(i.value); i.value = ""; });
+$("#chat-input").addEventListener("keydown", e => { if (e.key === "Enter") { sendChat(e.target.value); e.target.value = ""; } });
+["Cours de demain ?", "Quoi réviser ?", "Devoirs à faire", "Messages non lus", "Mes évals de la semaine", "Menu cantine ?"].forEach(s => {
+  const c = document.createElement("button");
+  c.className = "chip glass pressable";
+  c.textContent = s;
+  c.addEventListener("click", () => sendChat(s));
+  $("#chips").appendChild(c);
+});
+
+/* ---------- Pull to refresh ---------- */
+let touchStartY = null;
+addEventListener("touchstart", e => { if (scrollY === 0) touchStartY = e.touches[0].clientY; }, { passive: true });
+addEventListener("touchend", async e => {
+  if (touchStartY === null) return;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  touchStartY = null;
+  if (dy > 90 && scrollY === 0) {
+    $("#sync").textContent = "Actualisation…";
+    await api("/api/refresh", { method: "POST" }).catch(() => {});
+    await boot();
+  }
+}, { passive: true });
+
+/* ---------- Greeting & boot ---------- */
+function greet() {
+  const h = new Date().getHours();
+  $("#greeting").textContent = (h < 18 ? "Bonjour" : "Bonsoir") + " Joseph — " +
+    new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+}
+async function boot() {
+  greet();
+  try {
+    const s = await api("/api/summary");
+    $("#sync").textContent = "Synchronisé à " + (s.fetched_at.split("T")[1] || "").slice(0, 5);
+  } catch { $("#sync").textContent = ""; }
+  const qp = new URLSearchParams(location.search);
+  const d0 = qp.has("d") ? +qp.get("d") : 0;
+  $$("#edt-seg button").forEach(x => x.classList.toggle("on", +x.dataset.d === d0));
+  loadEDT(d0);
+  loadHW();
+  loadDisc();
+  if (qp.get("tab") && views[qp.get("tab")]) {
+    tabs.forEach(x => x.classList.toggle("on", x.dataset.view === qp.get("tab")));
+    moveIndicator($(".tab.on"));
+    Object.values(views).forEach(v => v.classList.remove("active"));
+    views[qp.get("tab")].classList.add("active");
+    $("#title").textContent = TITLES[qp.get("tab")];
+    $("#chatbar").classList.toggle("show", qp.get("tab") === "chat");
+  }
+}
+boot();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

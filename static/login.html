@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Espace Joseph — Code</title>
+<meta name="theme-color" content="#06060b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="aurora"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div></div>
+<div class="noise"></div>
+<div class="login-wrap">
+  <div class="glass login-card">
+    <img class="appicon" src="/icon.png" alt="">
+    <h1>Espace Joseph</h1>
+    <p>Entre ton code à 4 chiffres</p>
+    <form id="f">
+      <div class="pin-box">
+        <input maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+        <input maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+        <input maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+        <input maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+      </div>
+      <button class="btn-primary" type="submit">Déverrouiller</button>
+      <div class="login-err" id="err"></div>
+    </form>
+  </div>
+</div>
+<script>
+const inputs = [...document.querySelectorAll(".pin-box input")];
+inputs[0].focus();
+inputs.forEach((inp, i) => {
+  inp.addEventListener("input", () => {
+    inp.value = inp.value.replace(/\D/g, "");
+    if (inp.value && i < 3) inputs[i + 1].focus();
+    if (inputs.every(x => x.value)) document.getElementById("f").requestSubmit();
+  });
+  inp.addEventListener("keydown", e => {
+    if (e.key === "Backspace" && !inp.value && i > 0) inputs[i - 1].focus();
+  });
+});
+document.getElementById("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const pin = inputs.map(x => x.value).join("");
+  const r = await fetch("/api/login", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin })
+  });
+  if (r.ok) { location.href = "/"; }
+  else {
+    document.getElementById("err").textContent = "Code incorrect, réessaie.";
+    inputs.forEach(x => x.value = "");
+    inputs[0].focus();
+  }
+});
+</script>
+</body>
+</html>
